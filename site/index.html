@@ -154,7 +154,7 @@ function render() {
       <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
   </div>
   <div class="grid">
-    <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 白虚线=实时现价 · 灰=截断带外</span></h2><canvas id="cOi"></canvas></div>
+    <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi"></canvas></div>
     <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1"></canvas></div>
     <div class="panel"><h2>带内累计 GEX(OI)与 Zero Gamma</h2><canvas id="c3"></canvas></div>
     <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4"></canvas></div>
@@ -181,23 +181,14 @@ function render() {
 
   document.getElementById("tsOi").textContent = o.generated_at;
 
-  // ---- GEX 柱:OI 口径 ----
-  const yMax = Math.max(...bar.map(Math.abs), 1) * 1.15;
-  const spotLine = { type: "line", label: "现价(实时)", data: [{ x: spot, y: 0 }, { x: spot, y: yMax }],
-    borderColor: "#ffffff", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 };
+  // ---- GEX 柱:OI 口径(仅柱体,不含墙/现价标注) ----
   mkChart("cOi", { type: "bar", data: { labels: lb,
     datasets: [
       { label: "GEX/1%(OI)", data: bar, backgroundColor: bar.map(barC), borderWidth: 0 },
-      { type: "scatter", label: "Call Wall(OI)", data: m.mpos_oi ? [{ x: m.mpos_oi.strike, y: m.mpos_oi.gex_oi_per_1pct }] : [],
-        backgroundColor: "transparent", borderColor: "#ffffff", pointStyle: "triangle", pointRadius: 10, borderWidth: 2 },
-      { type: "scatter", label: "Put Wall(OI)", data: m.mneg_oi ? [{ x: m.mneg_oi.strike, y: m.mneg_oi.gex_oi_per_1pct }] : [],
-        backgroundColor: "transparent", borderColor: AMBER, pointStyle: "rectRot", pointRadius: 10, borderWidth: 2 },
-      spotLine,
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } } },
+      plugins: { legend: { display: false } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } }, y: { ticks: { color: DIM } } } } });
-  SPOT_DS["cOi"] = charts["cOi"].data.datasets[3];
 
   // ---- OI 分布 ----
   mkChart("c1", { type: "bar", data: { labels: lb,
@@ -252,12 +243,7 @@ function updateLiveUI() {
     const ds = SPOT_DS[id];
     const c = charts[id];
     if (!c || !ds) return;
-    if (id === "c3") {
-      ds.data = [{ x: state.livePx, y: state.cumAt(state.livePx) }];
-    } else {
-      const y = Math.max(...ds.data.map(p => Math.abs(p.y)), 1);
-      ds.data = [{ x: state.livePx, y: 0 }, { x: state.livePx, y: y }];
-    }
+    ds.data = [{ x: state.livePx, y: state.cumAt(state.livePx) }];
     c.update("none");
   });
 }
