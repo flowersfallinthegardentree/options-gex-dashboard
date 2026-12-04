@@ -1,19 +1,26 @@
 # -*- coding: utf-8 -*-
 """
 PVC 期权 Gamma / GEX 分析(TQSDK v3)
-抓取实时行情 → 反推 IV → 计算 OI、Put/Call Wall、Gamma Flip、Net GEX
-输出 site/data.json,并把摘要追加到 data/history.jsonl
+抓取实时行情 → 反推 IV → 按 gexbot classic 口径计算 GEX 柱/墙/Zero Gamma
+输出站点 JSON,并把摘要追加到 data/history.jsonl
 
+用法:
+    python fetch_and_calc.py [oi|vol|both]
+        oi   → site/data_oi.json  (OI 口径,每日盘前更新一次;追加 history)
+        vol  → site/data_vol.json (Vol 口径,盘中每 5 分钟更新;不追加 history)
+        both → 两个文件都写(本地开发用)
 环境变量:
     TQSDK_USER / TQSDK_PASS   快期账户(TQSDK v3 要求 auth)
     PRODUCT                   品种代码,默认 "v"(PVC)
     EXCHANGE                  交易所,默认 "DCE"
     RISK_FREE                 无风险利率,默认 0.02
     QUOTE_WAIT                行情等待秒数,默认 40
+    GEX_BAND                  截断比例,默认 0.10
 """
 import json
 import math
 import os
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -450,15 +457,21 @@ def append_history(payload):
 
 
 def main():
+    mode = sys.argv[1].lower() if len(sys.argv) > 1 else "both"
+    if mode not in ("oi", "vol", "both"):
+        raise SystemExit("用法: python fetch_and_calc.py [oi|vol|both]")
     payload = fetch()
     SITE.mkdir(exist_ok=True)
-    out = SITE / "data.json"
-    tmp = out.with_suffix(".tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(out)
-    append_history(payload)
+    outs = {"oi": SITE / "data_oi.json", "vol": SITE / "data_vol.json"}
+    if mode in ("oi", "both"):
+        _write(outs["oi"], payload)
+    if mode in ("vol", "both"):
+        _write(outs["vol"], payload)
+    if mode != "vol":
+        append_history(payload)
     m = payload["metrics"]
     print(json.dumps({
+        "mode": mode,
         "underlying": payload["underlying"]["code"],
         "price": payload["underlying"]["price"],
         "zero_gamma": m["zero_gamma"],
@@ -473,7 +486,13 @@ def main():
         "pcr_vol": m["put_call_vol_ratio"],
         "atm_iv": m["atm_iv"],
     }, ensure_ascii=False, indent=1))
-    print(f"written -> {out}")
+    print(f"written -> {[str(o) for o in outs.values() if o.exists()]}")
+
+
+def _write(path, payload):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
 
 
 if __name__ == "__main__":
