@@ -79,7 +79,6 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
 const state = { oi: null, livePx: null, liveTm: "" };
-const SPOT_DS = {};
 
 function load() {
   fetch("data_oi.json?ts=" + Date.now(), { cache: "no-store" })
@@ -97,7 +96,6 @@ function load() {
 function destroyAll() {
   Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
   Object.keys(charts).forEach(k => delete charts[k]);
-  Object.keys(SPOT_DS).forEach(k => delete SPOT_DS[k]);
 }
 
 function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), cfg); }
@@ -111,21 +109,6 @@ function render() {
   const bar = ss.map(s => s.gex_oi_per_1pct);
   const inb = ss.map(s => !!s.in_band);
   const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
-
-  // 累计(OI 带内)
-  let acc = 0;
-  const cum = ss.map((s, i) => inb[i] ? (acc += bar[i]) : null);
-  const cumAt = (x) => {
-    if (x === null || x === undefined) return null;
-    let a = 0;
-    for (let i = 0; i < ss.length; i++) {
-      if (inb[i]) a += bar[i];
-      if (lb[i] >= x) break;
-    }
-    return a;
-  };
-  const spotCum = cumAt(spot);
-  const flipCum = m.zero_gamma_oi !== null ? cumAt(m.zero_gamma_oi) : null;
 
   const gexTotal = m.net_gex_oi_per_1pct;
   const gexCls = gexTotal >= 0 ? "pos" : "neg";
@@ -156,7 +139,6 @@ function render() {
   <div class="grid">
     <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi"></canvas></div>
     <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1"></canvas></div>
-    <div class="panel"><h2>带内累计 GEX(OI)与 Zero Gamma</h2><canvas id="c3"></canvas></div>
     <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4"></canvas></div>
   </div>
   <table>
@@ -201,23 +183,6 @@ function render() {
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
-  // ---- 累计(OI)与 Zero Gamma ----
-  mkChart("c3", { type: "line", data: { labels: lb,
-    datasets: [
-      { label: "带内累计 GEX/1%(OI)", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
-        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2, spanGaps: false },
-      { label: "0 GEX", data: lb.map(() => 0), borderColor: DIM, borderDash: [5, 5],
-        pointRadius: 0, borderWidth: 1, fill: false },
-      { type: "scatter", label: "现价", data: [{ x: spot, y: spotCum }],
-        backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 0 },
-      { type: "scatter", label: "Zero Gamma(OI)", data: m.zero_gamma_oi !== null ? [{ x: m.zero_gamma_oi, y: flipCum }] : [],
-        backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 0 },
-    ]},
-    options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } } },
-      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
-  SPOT_DS["c3"] = charts["c3"].data.datasets[2];
-
   // ---- IV 微笑 ----
   mkChart("c4", { type: "line", data: { labels: lb,
     datasets: [
@@ -229,7 +194,6 @@ function render() {
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
 
-  state.cumAt = cumAt;
   updateLiveUI();
 }
 
@@ -238,14 +202,6 @@ function updateLiveUI() {
   if (px) px.textContent = state.livePx !== null ? fmt(state.livePx, 1) : "—";
   const tm = document.getElementById("liveTm");
   if (tm) tm.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "使用数据快照价";
-  if (!state.cumAt) return;
-  Object.keys(SPOT_DS).forEach(id => {
-    const ds = SPOT_DS[id];
-    const c = charts[id];
-    if (!c || !ds) return;
-    ds.data = [{ x: state.livePx, y: state.cumAt(state.livePx) }];
-    c.update("none");
-  });
 }
 
 // ---- 新浪实时期货行情(JSONP,免登录;失败自动回退数据快照价) ----
