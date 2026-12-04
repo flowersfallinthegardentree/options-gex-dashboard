@@ -117,33 +117,18 @@ function render() {
   // 累计(Vol 带内)
   let acc = 0;
   const cum = sVol.map((s, i) => inVol[i] ? (acc += barVol[i]) : null);
-  const interp = (x) => {
+  // 累计值到 x 为止(用于现价/Zero Gamma 标记的 y 坐标)
+  const cumAt = (x) => {
     if (x === null || x === undefined) return null;
-    const arr = sVol.filter(s => s.in_band);
-    if (!arr.length) return null;
-    if (x <= arr[0].strike) return 0;
-    for (let i = 1; i < arr.length; i++) {
-      if (x <= arr[i].strike) {
-        const a = arr[i - 1], b = arr[i];
-        const t = (x - a.strike) / (b.strike - a.strike);
-        return a.gex_vol_per_1pct * (1 - t) + b.gex_vol_per_1pct * t;
-      }
-    }
-    return arr[arr.length - 1].gex_vol_per_1pct;
-  };
-  let spotCum = 0;
-  for (let i = 0; i < sVol.length; i++) {
-    if (inVol[i]) spotCum += barVol[i];
-    if (lbVol[i] >= spot) break;
-  }
-  const flipCum = m.zero_gamma !== null ? (() => {
     let a = 0;
     for (let i = 0; i < sVol.length; i++) {
       if (inVol[i]) a += barVol[i];
-      if (lbVol[i] >= m.zero_gamma) break;
+      if (lbVol[i] >= x) break;
     }
     return a;
-  })() : null;
+  };
+  const spotCum = cumAt(spot);
+  const flipCum = m.zero_gamma !== null ? cumAt(m.zero_gamma) : null;
 
   const gexTotal = m.net_gex_vol_per_1pct;
   const gexCls = gexTotal >= 0 ? "pos" : "neg";
@@ -272,7 +257,7 @@ function render() {
         backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 0 },
       { type: "scatter", label: "Zero Gamma(Vol)", data: m.zero_gamma !== null ? [{ x: m.zero_gamma, y: flipCum }] : [],
         backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 0 },
-      { type: "scatter", label: "Zero Gamma(OI)", data: mo.zero_gamma_oi !== null ? [{ x: mo.zero_gamma_oi, y: interp(mo.zero_gamma_oi) }] : [],
+      { type: "scatter", label: "Zero Gamma(OI)", data: mo.zero_gamma_oi !== null ? [{ x: mo.zero_gamma_oi, y: cumAt(mo.zero_gamma_oi) }] : [],
         backgroundColor: "transparent", borderColor: AMBER, pointStyle: "rectRot", pointRadius: 7, borderWidth: 2 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
@@ -291,6 +276,7 @@ function render() {
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
 
+  state.cumAt = cumAt;
   updateLiveUI();
 }
 
@@ -299,13 +285,14 @@ function updateLiveUI() {
   if (px) px.textContent = state.livePx !== null ? fmt(state.livePx, 1) : "—";
   const tm = document.getElementById("liveTm");
   if (tm) tm.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "使用数据快照价";
+  if (!state.cumAt) return;
   // 现价垂线/标记随实时价移动
   Object.keys(SPOT_DS).forEach(id => {
     const ds = SPOT_DS[id];
     const c = charts[id];
     if (!c || !ds) return;
     if (id === "c3") {
-      ds.data = [{ x: state.livePx, y: interp(state.livePx) }];
+      ds.data = [{ x: state.livePx, y: state.cumAt(state.livePx) }];
     } else {
       const y = Math.max(...ds.data.map(p => Math.abs(p.y)), 1);
       ds.data = [{ x: state.livePx, y: -y }, { x: state.livePx, y: y }];
