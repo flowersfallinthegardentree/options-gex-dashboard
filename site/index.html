@@ -116,8 +116,7 @@ function applyPanels(open) {
   PANELS.forEach(([pid, cid]) => {
     const el = document.getElementById(pid);
     if (!el) return;
-    const body = el.querySelector(".pbody");
-    if (body) body.style.display = open ? "" : "none";
+    el.style.display = open ? "" : "none";  // 折叠时连标题一起隐藏,只留展开图标
     if (open) {
       const c = charts[cid];
       if (c) c.resize();
