@@ -26,7 +26,11 @@
   .meta { font-size: 12px; color: var(--dim); text-align: right; }
   .meta .ts { color: var(--blue); }
   main { padding: 16px 24px; max-width: 1320px; margin: 0 auto; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .grouplabel { font-size: 13px; font-weight: 600; color: var(--blue); margin: 12px 0 8px; }
+  .grouplabel .no { color: var(--dim); font-weight: 400; margin-left: 6px; }
+  .symsel { background: #16233f; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 2px 6px; font-size: 12px; margin-top: 3px; max-width: 100%; }
   .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
   .kpi .label { font-size: 12px; color: var(--dim); margin-bottom: 5px; }
   .kpi .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -61,16 +65,10 @@
 <body>
 <header>
   <h1>PVC 期权 GEX 看板<span class="sub">gexbot classic 口径 · OI(Open Interest)· 每日盘前更新</span></h1>
-  <div class="livebox">
-    <div class="live">
-      <div class="lab">PVC 现价(新浪实时 · 北京时间)</div>
-      <div class="px" id="livePx">—</div>
-      <div class="tm" id="liveTm">等待行情…</div>
-    </div>
-    <div class="meta">
-      <div>OI 更新:<span class="ts" id="tsOi">—</span></div>
-      <div style="margin-top:4px"><button onclick="load()">立即刷新</button></div>
-    </div>
+  <div class="meta">
+    <div>OI 更新:<span class="ts" id="tsOi">—</span></div>
+    <div id="noteMsg" style="color:#f59e0b"></div>
+    <div style="margin-top:4px"><button onclick="load()">立即刷新</button></div>
   </div>
 </header>
 <main id="main">
@@ -85,18 +83,32 @@ const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ?
 const charts = {};
 const state = { oi: null, livePx: null, liveTm: "" };
 
-function load() {
-  fetch("data_oi.json?ts=" + Date.now(), { cache: "no-store" })
-    .then(r => { if (!r.ok) throw new Error("oi " + r.status); return r.json(); })
-    .then(oi => {
-      state.oi = oi;
-      if (state.livePx === null) state.livePx = oi.underlying.price;
+const SYMBOLS = [{ code: "v2701", label: "PVC v2701" }];  // 标的列表,后续在此添加
+
+function load() { loadData(null); }
+
+function loadData(code) {
+  const url = (!code || code === "v2701") ? "data_oi.json" : "data_oi_" + code + ".json";
+  fetch(url + "?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(data => {
+      state.oi = data;
+      if (state.livePx === null) state.livePx = data.underlying.price;
+      setMsg("");
       render();
     }).catch(e => {
+      if (code && code !== "v2701") {
+        setMsg("该标的数据尚未配置(后续添加),已保持 PVC");
+        return;
+      }
       document.getElementById("main").innerHTML =
         '<div class="err">数据加载失败(' + e.message + ')。<br>请确认 update-oi workflow 已运行过并已发布 Pages。</div>';
     });
 }
+
+function pickSymbol(sel) { loadData(sel.value); }
+
+function setMsg(t) { const el = document.getElementById("noteMsg"); if (el) el.textContent = t; }
 
 function destroyAll() {
   Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
@@ -144,32 +156,45 @@ function render() {
   const inb = ss.map(s => !!s.in_band);
   const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
 
-  const gexTotal = m.net_gex_oi_per_1pct;
-  const gexCls = gexTotal >= 0 ? "pos" : "neg";
-  const gexText = gexTotal >= 0 ? "正伽马区 · 阻力/减速" : "负伽马区 · 加速/支撑";
   const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
 
+  // 单个标的的完整技术指标组(主力合约、Net GEX、Zero Gamma、Call/Put Wall、ATM IV、现货价格)
+  const kpiGroup = (g, title, no) => {
+    const mm = g.metrics, uu = g.underlying;
+    const gx = mm.net_gex_oi_per_1pct;
+    const sel = `<select class="symsel" onchange="pickSymbol(this)">${SYMBOLS.map(s =>
+      `<option value="${s.code}" ${s.code === uu.code ? "selected" : ""}>${s.label}</option>`).join("")}</select>`;
+    return `<div class="grouplabel">${title}<span class="no">${no}</span></div>
+    <div class="kpis">
+      <div class="kpi"><div class="label">主力合约</div>
+        <div class="value blue">${uu.code}</div>
+        <div class="extra">${sel} 数据价 ${fmt(uu.price, 2)} · OI ${fmt(uu.open_interest)}</div></div>
+      <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
+        <div class="value ${gx >= 0 ? "pos" : "neg"}">${signed(gx, 0)}</div>
+        <div class="extra">${gx >= 0 ? "正伽马区 · 阻力/减速" : "负伽马区 · 加速/支撑"} · ±${(mm.gex_band_pct * 100).toFixed(0)}% · 乘数 ${mm.multiplier}</div></div>
+      <div class="kpi"><div class="label">Zero Gamma(OI)</div>
+        <div class="value amber">${mm.zero_gamma_oi !== null ? fmt(mm.zero_gamma_oi, 1) : "—"}</div>
+        <div class="extra">距现价 ${mm.gamma_flip_distance_pct !== null ? signed(mm.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
+      <div class="kpi"><div class="label">Call Wall(OI 样条峰)</div>
+        <div class="value" style="color:${GREEN}">${mm.mpos_oi ? fmt(mm.mpos_oi.strike, 1) : "—"}</div>
+        <div class="extra">OI 顶 ${oiTop(mm.top_call_oi)}</div></div>
+      <div class="kpi"><div class="label">Put Wall(OI 样条谷)</div>
+        <div class="value" style="color:${RED}">${mm.mneg_oi ? fmt(mm.mneg_oi.strike, 1) : "—"}</div>
+        <div class="extra">OI 顶 ${oiTop(mm.top_put_oi)}</div></div>
+      <div class="kpi"><div class="label">ATM IV</div>
+        <div class="value">${(mm.atm_iv * 100).toFixed(1)}%</div>
+        <div class="extra">PCR ${mm.put_call_oi_ratio !== null ? mm.put_call_oi_ratio : "—"} · DTE ${mm.dte_days}</div></div>
+      <div class="kpi"><div class="label">现货价格(实时)</div>
+        <div class="value" style="color:#fff"><span class="lvx">${fmt(state.livePx, 1)}</span></div>
+        <div class="extra"><span class="lvtm">${state.liveTm ? "北京时间 " + state.liveTm : "数据快照价"}</span> · 新浪行情</div></div>
+    </div>`;
+  };
+
   document.getElementById("main").innerHTML = `
-  <div class="kpis">
-    <div class="kpi"><div class="label">主力合约</div>
-      <div class="value blue">${u.code}</div>
-      <div class="extra">数据价 ${fmt(u.price, 2)} · OI ${fmt(u.open_interest)}</div></div>
-    <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
-      <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
-      <div class="extra">${gexText} · 截断 ±${(m.gex_band_pct * 100).toFixed(0)}% · 乘数 ${m.multiplier}</div></div>
-    <div class="kpi"><div class="label">Zero Gamma(OI)</div>
-      <div class="value amber">${m.zero_gamma_oi !== null ? fmt(m.zero_gamma_oi, 1) : "—"}</div>
-      <div class="extra">距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
-    <div class="kpi"><div class="label">Call Wall(OI 样条峰)</div>
-      <div class="value" style="color:${GREEN}">${m.mpos_oi ? fmt(m.mpos_oi.strike, 1) : "—"}</div>
-      <div class="extra">OI 顶 ${oiTop(m.top_call_oi)}</div></div>
-    <div class="kpi"><div class="label">Put Wall(OI 样条谷)</div>
-      <div class="value" style="color:${RED}">${m.mneg_oi ? fmt(m.mneg_oi.strike, 1) : "—"}</div>
-      <div class="extra">OI 顶 ${oiTop(m.top_put_oi)}</div></div>
-    <div class="kpi"><div class="label">ATM IV</div>
-      <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
-      <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
-  </div>
+  ${kpiGroup(o, "分析标的 1", "(当前主看)")}
+  ${kpiGroup(o, "分析标的 2", "(PVC)")}
+  ${kpiGroup(o, "分析标的 3", "(PVC)")}
+  ${kpiGroup(o, "分析标的 4", "(PVC)")}
   <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels()"><span id="ctrlIcon">▸</span> 展开全部图表</span></div>
   <div class="grid">
     <div class="panel full fold" id="p1"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><div class="pbody"><canvas id="cOi"></canvas></div></div>
@@ -251,10 +276,12 @@ function render() {
 }
 
 function updateLiveUI() {
-  const px = document.getElementById("livePx");
-  if (px) px.textContent = state.livePx !== null ? fmt(state.livePx, 1) : "—";
-  const tm = document.getElementById("liveTm");
-  if (tm) tm.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "使用数据快照价";
+  document.querySelectorAll(".lvx").forEach(el => {
+    el.textContent = state.livePx !== null ? fmt(state.livePx, 1) : "—";
+  });
+  document.querySelectorAll(".lvtm").forEach(el => {
+    el.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "数据快照价";
+  });
 }
 
 // ---- 新浪实时期货行情(JSONP,免登录;失败自动回退数据快照价) ----
