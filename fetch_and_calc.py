@@ -142,32 +142,43 @@ def american_gamma_vec(F, K, T, r, sigma, cp, N=AM_N_G, h_rel=0.005):
 def spline_levels(xs, ys):
     """gexbot classic 口径:沿 GEX 柱拟合样条 →
     Major Positive(样条最高点)/ Major Negative(样条最低点)/ Zero Gamma(过零点)
+    峰/谷与零点用三次样条的解析根求解(导数根 + 样条根),退化时 0.5 网格兜底。
     Zero Gamma 取位于两墙之间的过零点;两墙各自独立取正/负池最大幅度。
     返回 (mpos, mneg, zero_gamma),无对应池时为 None"""
     if len(xs) < 2 or max(abs(v) for v in ys) <= 0:
         return None, None, None
     cs = CubicSpline(xs, ys) if len(xs) >= 4 else None
-    grid = np.arange(xs[0], xs[-1] + 0.25, 0.5)
-    yg = cs(grid) if cs is not None else np.interp(grid, xs, ys)
-    mpos = mneg = None
-    if float(yg.max()) > 0:
-        mpos = float(grid[int(np.argmax(yg))])
-    if float(yg.min()) < 0:
-        mneg = float(grid[int(np.argmin(yg))])
-    crossings = []
-    for i in range(len(grid) - 1):
-        if yg[i] * yg[i + 1] < 0:
-            w1, w2 = abs(yg[i + 1]), abs(yg[i])
-            crossings.append(float((grid[i] * w1 + grid[i + 1] * w2) / (w1 + w2)))
+    # 峰/谷:极值点 = 端点 ∪ 导数根
+    if cs is None:
+        grid = np.arange(xs[0], xs[-1] + 0.25, 0.5)
+        yg = np.interp(grid, xs, ys)
+        pts = [float(x) for x in grid]
+        vals = [float(v) for v in yg]
+    else:
+        crits = [float(c) for c in cs.derivative().roots() if xs[0] <= c <= xs[-1]]
+        pts = [float(xs[0]), float(xs[-1])] + crits
+        vals = [float(cs(p)) for p in pts]
+    mpos = float(pts[int(np.argmax(vals))]) if max(vals) > 0 else None
+    mneg = float(pts[int(np.argmin(vals))]) if min(vals) < 0 else None
+    # 零点
+    if cs is None:
+        crossings = []
+        for i in range(len(pts) - 1):
+            if vals[i] * vals[i + 1] < 0:
+                w1, w2 = abs(vals[i + 1]), abs(vals[i])
+                crossings.append(float((pts[i] * w1 + pts[i + 1] * w2) / (w1 + w2)))
+        roots = crossings
+    else:
+        roots = [float(r) for r in cs.roots() if xs[0] < r < xs[-1]]
     zg = None
-    if crossings:
+    if roots:
         if mpos is not None and mneg is not None:
-            lo, hi = min(mpos, mneg), max(mpos, mneg)
-            between = [c for c in crossings if lo < c < hi]
+            lo, hi = sorted([mpos, mneg])
+            between = [c for c in roots if lo < c < hi]
             if between:  # 官方:Zero Gamma 位于 Major Negative 与 Major Positive 之间
                 zg = min(between, key=lambda x: abs(x - 0.5 * (lo + hi)))
         if zg is None:  # 兜底:取带内离中心最近的过零点
-            zg = min(crossings, key=lambda x: abs(x - 0.5 * (xs[0] + xs[-1])))
+            zg = min(roots, key=lambda x: abs(x - 0.5 * (xs[0] + xs[-1])))
     return mpos, mneg, zg
 
 
@@ -285,8 +296,8 @@ def fetch():
         strike_rows = []
         for K_ in strikes:
             k = by_strike[K_]
-            gex_oi = (k["call_g"] * k["call_oi"] - k["put_g"] * k["put_oi"]) * F2M
-            gex_vol = (k["call_g"] * k["call_vol"] - k["put_g"] * k["put_vol"]) * F2M
+            gex_oi = round((k["call_g"] * k["call_oi"] - k["put_g"] * k["put_oi"]) * F2M, 4)
+            gex_vol = round((k["call_g"] * k["call_vol"] - k["put_g"] * k["put_vol"]) * F2M, 4)
             strike_rows.append({
                 "strike": K_,
                 "call_oi": int(k["call_oi"]), "put_oi": int(k["put_oi"]),
@@ -294,8 +305,8 @@ def fetch():
                 "call_iv": round(k["call_iv"] or 0, 4), "put_iv": round(k["put_iv"] or 0, 4),
                 "call_iv_fallback": bool(k["call_fb"]), "put_iv_fallback": bool(k["put_fb"]),
                 "call_gamma": round(k["call_g"], 8), "put_gamma": round(k["put_g"], 8),
-                "gex_oi": round(gex_oi, 4),
-                "gex_vol": round(gex_vol, 4),
+                "gex_oi": gex_oi,
+                "gex_vol": gex_vol,
                 "gex_oi_per_1pct": round(gex_oi * 0.01, 4),
                 "gex_vol_per_1pct": round(gex_vol * 0.01, 4),
             })
