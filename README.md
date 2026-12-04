@@ -6,22 +6,25 @@
 
 ## 指标说明
 
+按 [gexbot classic 官方文档](https://docs.gexbot.com/classic/gexbotclassic/)口径计算:
+
 | 指标 | 含义 |
 | --- | --- |
-| **GEX 柱(官方口径)** | 每档 `GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数`,Call 记正、Put 记负;"量"可取 OI(持仓口径)或 Volume(成交量口径) |
-| **Call Wall** | 沿 GEX 柱拟合样条的**最高点**(正伽马主峰)——主要阻力/减速带 |
-| **Put Wall** | 样条的**最低点**(负伽马主谷)——加速触发器/支撑边界 |
-| **Gamma Flip** | 样条过零点(0 GEX 位) |
-| **Net GEX** | 截断带内 GEX 柱之和(OI 与 Vol 双口径) |
+| **GEX 柱** | 每档 `GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数`,Call 记正、Put 记负;**Volume 为主口径,OI 为侧栏口径**(OI 每日盘前更新,盘中随 spot/IV 重算) |
+| **Zero Gamma(Gamma Flip)** | GEX by Volume 样条的过零点,**取位于 Major Negative 与 Major Positive 之间的那个**;OI 口径另有 `zero_gamma_oi` |
+| **Call Wall(Major Positive / Major Call)** | 样条**最高点**(正伽马池最大幅度)——主要阻力/减速带;Vol 与 OI 双口径 |
+| **Put Wall(Major Negative / Major Put)** | 样条**最低点**(负伽马池最大幅度)——加速触发器/支撑边界;Vol 与 OI 双口径 |
+| **Net GEX** | 截断带内 GEX 柱之和(Vol 与 OI 双口径) |
+| **Put/Call 比** | OI 口径与 Volume 口径各一 |
 
-计算口径(SpotGamma 官方公式):
+计算口径:
 
-- **截断**:只纳入现价 ±10% 范围内的行权价(官方:截断比例随标的而异;可用 `GEX_BAND` 环境变量调整)。
-- **两墙独立计算**:Call Wall 在**正伽马池**中取幅度最大者,Put Wall 在**负伽马池**中取幅度最大者;即使同档也各自独立,不要求对称。
+- **截断**:只纳入现价 ±10% 范围内的行权价(官方:截断比例随标的而异;`GEX_BAND` 环境变量可调)。
+- **两墙独立计算**:各自在正/负伽马池中取幅度最大者,同档也不要求等幅(官方:independent calculation of majors)。
 - **样条**:对带内 GEX 柱做三次样条(scipy `CubicSpline`),峰/谷/过零点都在样条曲线上取值。
 - **Gamma**:美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)中心差分,200 步。
 - **IV**:买一/卖一中价在同树上二分反推;无有效报价的档位用邻近行权价 IV 填充(`*_iv_fallback` 标记)。
-- 口径对照:旧版"OI 堆积前三"仍保留在 `metrics.top_call_oi` / `top_put_oi` 作信息参考,官方墙以样条峰/谷为准。
+- OI 堆积前三保留在 `metrics.top_call_oi` / `top_put_oi` 作信息参考。
 
 ## 在线看板
 
