@@ -15,3 +15,7 @@ fetch_log.txt
 download_wheels.py
 extract_wheels.py
 download_mingit.py
+github_setup.py
+github_config.py
+github_secrets.py
+github_monitor.py
