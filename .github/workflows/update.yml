@@ -45,8 +45,16 @@ jobs:
             echo "no changes"
           else
             git commit -m "data: update $(date -u +%Y-%m-%dT%H:%MZ)"
-            git pull --rebase origin main
+            # -X ours:冲突时以本次新数据为准,绝不留下冲突标记
+            git pull -X ours origin main
             git push
+          fi
+
+      - name: Guard against conflict markers
+        run: |
+          if grep -q '<<<<<<<' site/data.json; then
+            echo "::error::site/data.json contains merge conflict markers, aborting deploy"
+            exit 1
           fi
 
       - uses: actions/configure-pages@v5
