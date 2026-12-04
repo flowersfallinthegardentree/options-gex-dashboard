@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PVC 期权 GEX 看板 | Open Interest · Put/Call Wall · Gamma Flip</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0b1220; --card: #111a2e; --border: #1e2a45;
+    --text: #e5eaf3; --dim: #8fa0bd; --green: #22c55e; --red: #ef4444;
+    --blue: #60a5fa; --amber: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text);
+         font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--border);
+           display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header h1 { font-size: 20px; font-weight: 600; }
+  header h1 .sub { font-size: 12px; color: var(--dim); font-weight: 400; margin-left: 8px; }
+  .meta { font-size: 12px; color: var(--dim); text-align: right; }
+  .meta .ts { color: var(--blue); }
+  main { padding: 18px 24px; max-width: 1280px; margin: 0 auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+  .kpi .label { font-size: 12px; color: var(--dim); margin-bottom: 6px; }
+  .kpi .value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .extra { font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .pos { color: var(--green); } .neg { color: var(--red); } .blue { color: var(--blue); } .amber { color: var(--amber); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .panel h2 { font-size: 14px; color: var(--dim); font-weight: 600; margin-bottom: 10px; }
+  .panel canvas { max-height: 320px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--dim); font-weight: 600; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.spot-row td { background: #16233f; }
+  .foot { margin-top: 20px; font-size: 12px; color: var(--dim); line-height: 1.7; }
+  .err { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 30px; text-align: center; color: var(--dim); }
+  button { background: var(--blue); color: #07101f; border: 0; border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; font-weight: 600; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PVC 期权 GEX 看板<span class="sub">Open Interest · Call/Put Wall · Gamma Flip · Net GEX</span></h1>
+  <div class="meta">
+    <div>数据源:TQSDK(大商所实时行情)</div>
+    <div>更新时间:<span class="ts" id="ts">—</span></div>
+    <div><button onclick="load()">立即刷新</button></div>
+  </div>
+</header>
+<main id="main">
+  <div class="err">数据加载中…(若长时间无数据,请确认 Actions 已运行并已发布 Pages)</div>
+</main>
+<script>
+"use strict";
+const GREEN = "#22c55e", RED = "#ef4444", BLUE = "#60a5fa", AMBER = "#f59e0b", DIM = "#8fa0bd";
+const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "—"
+  : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
+const pct = (x) => (x === null || x === undefined || Number.isNaN(x)) ? "—" : Number(x).toFixed(2) + "%";
+const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
+const charts = {};
+
+function load() {
+  fetch("data.json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(render)
+    .catch(e => {
+      document.getElementById("main").innerHTML =
+        '<div class="err">无法加载 data.json(' + e.message + ')。<br>请先在仓库 Settings → Pages 启用 GitHub Actions 部署,并运行一次 workflow。</div>';
+    });
+}
+
+function destroyAll() {
+  Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
+  Object.keys(charts).forEach(k => delete charts[k]);
+}
+
+function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), cfg); }
+
+function render(d) {
+  destroyAll();
+  const m = d.metrics, u = d.underlying;
+  const strikes = d.strikes.map(s => s.strike);
+  const netGexPct = d.strikes.map(s => s.gex_per_1pct);
+  const callOI = d.strikes.map(s => s.call_oi);
+  const putOI = d.strikes.map(s => -s.put_oi);
+  const callIV = d.strikes.map(s => (s.call_iv || null));
+  const putIV = d.strikes.map(s => (s.put_iv || null));
+  // 累计 GEX
+  let acc = 0; const cum = d.strikes.map(s => (acc += s.gex_per_1pct));
+  // 现价与 flip 在累计曲线上的插值点
+  const spot = u.price;
+  const interp = (x) => {
+    if (x === null || x === undefined) return null;
+    const arr = d.strikes;
+    if (x <= arr[0].strike) return arr[0].gex_per_1pct;
+    for (let i = 1; i < arr.length; i++) {
+      if (x <= arr[i].strike) {
+        const a = arr[i - 1], b = arr[i];
+        const t = (x - a.strike) / (b.strike - a.strike);
+        return a.gex_per_1pct * (1 - t) + b.gex_per_1pct * t;
+      }
+    }
+    return arr[arr.length - 1].gex_per_1pct;
+  };
+  let spotCum = 0; for (let i = 0; i < d.strikes.length; i++) {
+    spotCum += d.strikes[i].gex_per_1pct;
+    if (strikes[i] >= spot) break;
+  }
+  const flipCum = m.gamma_flip !== null ? (() => {
+    let a = 0;
+    for (let i = 0; i < d.strikes.length; i++) { a += d.strikes[i].gex_per_1pct; if (strikes[i] >= m.gamma_flip) break; }
+    return a;
+  })() : null;
+  const flipAt = m.gamma_flip === null ? null : interp(m.gamma_flip);
+
+  const gexTotal = m.net_gex_per_1pct;
+  const gexCls = gexTotal >= 0 ? "pos" : "neg";
+  const gexText = gexTotal >= 0 ? "正伽马 · 抑制波动" : "负伽马 · 放大波动";
+  const wallText = (w) => w && w.length ? w.map(x => fmt(x.strike)).join(" / ") : "—";
+
+  document.getElementById("main").innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><div class="label">主力合约</div>
+      <div class="value blue">${u.code}</div>
+      <div class="extra">价格 ${fmt(u.price, 2)} · OI ${fmt(u.open_interest)}</div></div>
+    <div class="kpi"><div class="label">Net GEX / 1% 波动</div>
+      <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
+      <div class="extra">${gexText}</div></div>
+    <div class="kpi"><div class="label">Net GEX / 点</div>
+      <div class="value">${signed(m.net_gex_per_point, 4)}</div>
+      <div class="extra">乘数 ${m.multiplier} 吨/手</div></div>
+    <div class="kpi"><div class="label">Gamma Flip</div>
+      <div class="value amber">${m.gamma_flip !== null ? fmt(m.gamma_flip, 0) : "区间外"}</div>
+      <div class="extra">距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
+    <div class="kpi"><div class="label">Call Wall(阻力)</div>
+      <div class="value" style="color:${GREEN}">${wallText(m.call_wall)}</div>
+      <div class="extra">Call 总 OI ${fmt(m.total_call_oi)}</div></div>
+    <div class="kpi"><div class="label">Put Wall(支撑)</div>
+      <div class="value" style="color:${RED}">${wallText(m.put_wall)}</div>
+      <div class="extra">Put 总 OI ${fmt(m.total_put_oi)}</div></div>
+    <div class="kpi"><div class="label">ATM IV</div>
+      <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
+      <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
+  </div>
+  <div class="grid">
+    <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1"></canvas></div>
+    <div class="panel"><h2>每档净 GEX(做市商视角,元/1%波动)</h2><canvas id="c2"></canvas></div>
+    <div class="panel"><h2>累计 GEX 与 Gamma Flip</h2><canvas id="c3"></canvas></div>
+    <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4"></canvas></div>
+  </div>
+  <table>
+    <thead><tr><th>行权价</th><th>Call OI</th><th>Put OI</th><th>Call IV</th><th>Put IV</th><th>Call γ</th><th>Put γ</th><th>净 GEX/1%</th></tr></thead>
+    <tbody>
+      ${d.strikes.map(s => {
+        const cls = Math.abs(s.strike - spot) < 0.01 ? " class='spot-row'" : "";
+        return `<tr${cls}><td><b>${fmt(s.strike)}</b></td><td>${fmt(s.call_oi)}</td><td>${fmt(s.put_oi)}</td>
+          <td>${(s.call_iv * 100).toFixed(1)}%</td><td>${(s.put_iv * 100).toFixed(1)}%</td>
+          <td>${s.call_gamma.toFixed(5)}</td><td>${s.put_gamma.toFixed(5)}</td>
+          <td style="color:${s.gex_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_per_1pct, 0)}</td></tr>`;
+      }).join("")}
+    </tbody>
+  </table>
+  <div class="foot">
+    ${d.notes.map(n => "· " + n).join("<br>")}<br>
+    更新于 ${d.generated_at} · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}%
+  </div>`;
+
+  document.getElementById("ts").textContent = d.generated_at;
+
+  mkChart("c1", { type: "bar", data: { labels: strikes,
+    datasets: [
+      { label: "Call OI", data: callOI, backgroundColor: GREEN + "cc", borderWidth: 0 },
+      { label: "Put OI", data: putOI, backgroundColor: RED + "cc", borderWidth: 0 },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: DIM } } },
+      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
+                y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
+
+  mkChart("c2", { type: "bar", data: { labels: strikes,
+    datasets: [{ label: "净 GEX/1%", data: netGexPct,
+      backgroundColor: netGexPct.map(v => v >= 0 ? GREEN + "aa" : RED + "aa"), borderWidth: 0 }]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
+
+  mkChart("c3", { type: "line", data: { labels: strikes,
+    datasets: [
+      { label: "累计 GEX/1%", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
+        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2 },
+      { label: "现价", data: strikes.map((s, i) => i === -1 ? 0 : null),
+        pointRadius: 0 },
+      { type: "scatter", label: "现价", data: [{ x: spot, y: spotCum }],
+        backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 0 },
+      { type: "scatter", label: "Gamma Flip", data: flipAt !== null ? [{ x: m.gamma_flip, y: flipCum }] : [],
+        backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 0 },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: DIM, filter: item => item.text !== "现价" } } },
+      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
+
+  mkChart("c4", { type: "line", data: { labels: strikes,
+    datasets: [
+      { label: "Call IV", data: callIV.map(v => v ? v * 100 : null), borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false },
+      { label: "Put IV", data: putIV.map(v => v ? v * 100 : null), borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false },
+    ]},
+    options: { responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: DIM } } },
+      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
+                y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
+}
+
+load();
+setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>

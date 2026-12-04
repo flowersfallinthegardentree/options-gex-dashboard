@@ -1,0 +1,54 @@
+name: update-data
+
+on:
+  schedule:
+    # 北京时间 09:00–15:59(日盘)与 21:00–23:59(夜盘),周一至周五,每 10 分钟
+    - cron: "*/10 1-7,13-15 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch & compute
+        run: python fetch_and_calc.py
+        env:
+          TQSDK_USER: ${{ secrets.TQSDK_USER }}
+          TQSDK_PASS: ${{ secrets.TQSDK_PASS }}
+          TZ: Asia/Shanghai
+
+      - name: Commit history back to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.jsonl site/data.json
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "data: update $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4

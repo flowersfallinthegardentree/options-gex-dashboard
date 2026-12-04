@@ -1,0 +1,17 @@
+# 忽略本地运行环境与产物
+vendor/
+wheels/
+.venv/
+.tmp/
+mingit/
+__pycache__/
+*.pyc
+*.log
+pip_log.txt
+probe_log.txt
+fetch_log.txt
+.DS_Store
+# 本地沙箱环境专用工具(不进仓库)
+download_wheels.py
+extract_wheels.py
+download_mingit.py
