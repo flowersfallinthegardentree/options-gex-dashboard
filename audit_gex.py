@@ -8,7 +8,7 @@ import urllib.request
 import numpy as np
 from scipy.interpolate import CubicSpline
 
-URL = "https://flowersfallinthegardentree.github.io/options-gex-dashboard/data.json"
+URL = "https://flowersfallinthegardentree.github.io/options-gex-dashboard/data_oi.json"
 S = 0  # spot,由 payload 提供
 F2M = 0  # F²×乘数
 
