@@ -32,6 +32,8 @@
   .kpi .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .kpi .extra { font-size: 11px; color: var(--dim); margin-top: 3px; }
   .pos { color: var(--green); } .neg { color: var(--red); } .blue { color: var(--blue); } .amber { color: var(--amber); }
+  .cgrn { color: var(--green); } .cred { color: var(--red); }
+  .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
   .full { grid-column: 1 / -1; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
@@ -151,9 +153,9 @@ function render() {
     <div class="kpi"><div class="label">主力合约</div>
       <div class="value blue">${u.code}</div>
       <div class="extra">数据价 ${fmt(u.price, 2)} · OI ${fmt(o.underlying.open_interest)}(每日)</div></div>
-    <div class="kpi"><div class="label">Net GEX(Vol / 1% · 5分)</div>
+    <div class="kpi"><div class="label">Net GEX(Vol 当日 / 1% · 5分)</div>
       <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
-      <div class="extra">${gexText}</div></div>
+      <div class="extra">${gexText} · 交易日初清零</div></div>
     <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
       <div class="value">${signed(mo.net_gex_oi_per_1pct, 0)}</div>
       <div class="extra">截断 ±${(mo.gex_band_pct * 100).toFixed(0)}% · 乘数 ${mo.multiplier}</div></div>
@@ -171,8 +173,8 @@ function render() {
       <div class="extra">PCR OI ${mo.put_call_oi_ratio !== null ? mo.put_call_oi_ratio : "—"} · PCR Vol ${m.put_call_vol_ratio !== null ? m.put_call_vol_ratio : "—"} · DTE ${m.dte_days}</div></div>
   </div>
   <div class="grid">
-    <div class="panel full"><h2>GEX 柱 — Vol 口径<span class="badge b-vol">盘中每 5 分钟 · 北京时间</span></h2><canvas id="cVol"></canvas></div>
-    <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span></h2><canvas id="cOi"></canvas></div>
+    <div class="panel full"><h2>GEX 柱 — Vol 口径<span class="badge b-vol">当日累计 · 每 5 分钟 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 白虚线=实时现价 · 灰=截断带外</span></h2><canvas id="cVol"></canvas></div>
+    <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 白虚线=实时现价 · 灰=截断带外</span></h2><canvas id="cOi"></canvas></div>
     <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put · 每日)</h2><canvas id="c1"></canvas></div>
     <div class="panel"><h2>带内累计 GEX(Vol)与 Zero Gamma</h2><canvas id="c3"></canvas></div>
     <div class="panel"><h2>隐含波动率 IV 微笑(每 5 分)</h2><canvas id="c4"></canvas></div>
@@ -203,7 +205,7 @@ function render() {
 
   // ---- GEX 柱:Vol 口径 ----
   const yMax = Math.max(...barVol.map(Math.abs), 1) * 1.15;
-  const spotLine = (y) => ({ type: "line", label: "现价", data: [{ x: spot, y: -y }, { x: spot, y: y }],
+  const spotLine = (y) => ({ type: "line", label: "现价(实时)", data: [{ x: spot, y: -y }, { x: spot, y: y }],
     borderColor: "#ffffff", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 });
   mkChart("cVol", { type: "bar", data: { labels: lbVol,
     datasets: [
@@ -231,7 +233,7 @@ function render() {
       spotLine(yMaxO),
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM, filter: item => item.text !== "现价" } } },
+      plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } }, y: { ticks: { color: DIM } } } } });
   SPOT_DS["cOi"] = charts["cOi"].data.datasets[3];
 
