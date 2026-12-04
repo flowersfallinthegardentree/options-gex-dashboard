@@ -1,1 +1,2 @@
 {"time": "2026-12-04T18:08:20+08:00", "symbol": "v2701", "price": 5126.0, "net_gex_per_1pct": -1975.9067, "net_gex_per_point": -38.5468, "gamma_flip": 5442.1, "call_wall_top": 6600.0, "put_wall_top": 4500.0, "total_call_oi": 141199, "total_put_oi": 169084, "atm_iv": 0.1914}
+{"time": "2026-12-04T18:29:25+08:00", "symbol": "v2701", "price": 5126.0, "net_gex_per_1pct": -1975.0162, "net_gex_per_point": -38.5294, "gamma_flip": 5442.15, "call_wall_top": 6600.0, "put_wall_top": 4500.0, "total_call_oi": 141199, "total_put_oi": 169084, "atm_iv": 0.1915}
