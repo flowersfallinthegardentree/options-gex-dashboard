@@ -226,7 +226,7 @@ def fetch():
             "underlying": {
                 "symbol": main["instrument_id"],
                 "code": main["instrument_id"].split(".")[-1],
-                "month": main["instrument_id"].lower().replace(PRODUCT.lower(), "", 1),
+                "month": main["instrument_id"].split(".")[-1].replace(PRODUCT.lower(), "", 1),
                 "price": round(S, 2),
                 "open_interest": int(num(main["open_interest"])),
                 "volume": int(num(main["volume"])),
