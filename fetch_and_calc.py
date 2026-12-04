@@ -29,8 +29,8 @@ PRODUCT = os.environ.get("PRODUCT", "v")
 EXCHANGE = os.environ.get("EXCHANGE", "DCE").upper()
 RISK_FREE = float(os.environ.get("RISK_FREE", "0.02"))
 QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", "40"))
-USER = os.environ.get("TQSDK_USER", "wangjiajia5")
-PASS = os.environ.get("TQSDK_PASS", "wangjiajia5")
+USER = os.environ.get("TQSDK_USER", "")
+PASS = os.environ.get("TQSDK_PASS", "")
 WALL_SIZE = 3
 
 
@@ -98,6 +98,8 @@ def implied_vol(price, S, K, T, r, cp):
 
 # ---------------- 主流程 ----------------
 def fetch():
+    if not USER or not PASS:
+        raise RuntimeError("请先设置快期账户环境变量 TQSDK_USER / TQSDK_PASS")
     api = TqApi(auth=TqAuth(USER, PASS), disable_print=True)
     try:
         now = datetime.now().astimezone()

@@ -7,8 +7,8 @@ from datetime import date
 
 from tqsdk import TqApi, TqAuth
 
-USER = os.environ.get("TQSDK_USER", "wangjiajia5")
-PASS = os.environ.get("TQSDK_PASS", "wangjiajia5")
+USER = os.environ.get("TQSDK_USER", "")
+PASS = os.environ.get("TQSDK_PASS", "")
 
 
 def wait_for(api, check, budget=25.0):
