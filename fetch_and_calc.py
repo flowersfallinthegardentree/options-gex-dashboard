@@ -305,7 +305,7 @@ def fetch():
             "strikes": strike_rows,
             "notes": [
                 "做市商视角假设:市场 Call OI 视为做市商净卖 Call(负 Gamma),Put OI 视为净卖 Put(正 Gamma)",
-                "IV 由买一/卖一中价经美式 CRR 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
+                "IV 由买一/卖一中价经美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
                 "Gamma Flip = 累计 GEX 过零的价位;正 GEX 抑制波动,负 GEX 放大波动",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
