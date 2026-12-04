@@ -100,6 +100,42 @@ function destroyAll() {
 
 function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), cfg); }
 
+// ---- 白色十字虚线光标(鼠标跟随)+ tooltip 数据信息 ----
+const crosshair = {
+  id: "crosshair",
+  beforeEvent(chart, args) {
+    const ev = args.event;
+    if (ev && ev.type === "mousemove") {
+      chart._ch = { x: ev.x, y: ev.y };
+      chart.update("none");
+    } else if (ev && ev.type === "mouseout") {
+      chart._ch = null;
+      chart.update("none");
+    }
+  },
+  afterDatasetsDraw(chart) {
+    const p = chart._ch;
+    if (!p) return;
+    const { ctx, chartArea } = chart;
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.setLineDash([4, 4]);
+    ctx.lineWidth = 1;
+    if (p.x >= chartArea.left && p.x <= chartArea.right) {
+      ctx.beginPath(); ctx.moveTo(p.x, chartArea.top); ctx.lineTo(p.x, chartArea.bottom); ctx.stroke();
+    }
+    if (p.y >= chartArea.top && p.y <= chartArea.bottom) {
+      ctx.beginPath(); ctx.moveTo(chartArea.left, p.y); ctx.lineTo(chartArea.right, p.y); ctx.stroke();
+    }
+    ctx.restore();
+  },
+};
+if (!Chart.registry.plugins.get("crosshair")) Chart.register(crosshair);
+
+const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
+  titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
+  titleFont: { weight: "bold" } };
+
 function render() {
   destroyAll();
   const o = state.oi, m = o.metrics, u = o.underlying;
@@ -163,35 +199,64 @@ function render() {
 
   document.getElementById("tsOi").textContent = o.generated_at;
 
-  // ---- GEX 柱:OI 口径(仅柱体,不含墙/现价标注) ----
-  mkChart("cOi", { type: "bar", data: { labels: lb,
+  // ---- GEX 柱:OI 口径(线性价格横坐标,柱子精确落位;白十字光标+数据提示) ----
+  const oiMap = {};
+  ss.forEach(s => { oiMap[s.strike] = s; });
+  mkChart("cOi", { type: "bar", data: {
     datasets: [
-      { label: "GEX/1%(OI)", data: bar, backgroundColor: bar.map(barC), borderWidth: 0 },
+      { label: "GEX/1%(OI)", data: ss.map(s => ({ x: s.strike, y: s.gex_oi_per_1pct })),
+        backgroundColor: ss.map((s, i) => barC(s.gex_oi_per_1pct, i)), borderWidth: 0,
+        barPercentage: 0.9, categoryPercentage: 1.0 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
-      scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } }, y: { ticks: { color: DIM } } } } });
+      plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
+        callbacks: {
+          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+          label: item => {
+            const r = oiMap[item.parsed.x] || {};
+            const band = r.in_band ? "带内" : "带外";
+            return [`GEX/1%(OI): ${signed(item.parsed.y, 0)}`,
+                    `Call OI ${fmt(r.call_oi)} · Put OI ${fmt(r.put_oi)} · ${band}`];
+          },
+        } }) },
+      interaction: { mode: "index", intersect: false },
+      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 18 } },
+                y: { ticks: { color: DIM } } } } });
 
-  // ---- OI 分布 ----
-  mkChart("c1", { type: "bar", data: { labels: lb,
+  // ---- OI 分布(线性横坐标 + 光标) ----
+  mkChart("c1", { type: "bar", data: {
     datasets: [
-      { label: "Call OI", data: ss.map(s => s.call_oi), backgroundColor: GREEN + "cc", borderWidth: 0 },
-      { label: "Put OI", data: ss.map(s => -s.put_oi), backgroundColor: RED + "cc", borderWidth: 0 },
+      { label: "Call OI", data: ss.map(s => ({ x: s.strike, y: s.call_oi })),
+        backgroundColor: GREEN + "cc", borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
+      { label: "Put OI", data: ss.map(s => ({ x: s.strike, y: -s.put_oi })),
+        backgroundColor: RED + "cc", borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } } },
-      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
+      plugins: { legend: { labels: { color: DIM } }, tooltip: Object.assign({}, TT, {
+        callbacks: {
+          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+          label: item => item.dataset.label + ": " + fmt(Math.abs(item.parsed.y)),
+        } }) },
+      interaction: { mode: "index", intersect: false },
+      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
-  // ---- IV 微笑 ----
-  mkChart("c4", { type: "line", data: { labels: lb,
+  // ---- IV 微笑(线性横坐标 + 光标) ----
+  mkChart("c4", { type: "line", data: {
     datasets: [
-      { label: "Call IV", data: ss.map(s => s.call_iv ? s.call_iv * 100 : null), borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false },
-      { label: "Put IV", data: ss.map(s => s.put_iv ? s.put_iv * 100 : null), borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false },
+      { label: "Call IV", data: ss.filter(s => s.call_iv).map(s => ({ x: s.strike, y: +(s.call_iv * 100).toFixed(2) })),
+        borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false, borderWidth: 2 },
+      { label: "Put IV", data: ss.filter(s => s.put_iv).map(s => ({ x: s.strike, y: +(s.put_iv * 100).toFixed(2) })),
+        borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false, borderWidth: 2 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } } },
-      scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
+      plugins: { legend: { labels: { color: DIM } }, tooltip: Object.assign({}, TT, {
+        callbacks: {
+          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+          label: item => `${item.dataset.label}: ${fmt(item.parsed.y, 1)}%`,
+        } }) },
+      interaction: { mode: "nearest", intersect: false },
+      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
 
   updateLiveUI();
