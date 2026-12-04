@@ -10,12 +10,12 @@
 
 | 指标 | 含义 |
 | --- | --- |
-| **GEX 柱** | 每档 `GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数`,Call 记正、Put 记负;**Volume 为主口径,OI 为侧栏口径**(OI 每日盘前更新,盘中随 spot/IV 重算) |
-| **Zero Gamma(Gamma Flip)** | GEX by Volume 样条的过零点,**取位于 Major Negative 与 Major Positive 之间的那个**;OI 口径另有 `zero_gamma_oi` |
-| **Call Wall(Major Positive / Major Call)** | 样条**最高点**(正伽马池最大幅度)——主要阻力/减速带;Vol 与 OI 双口径 |
-| **Put Wall(Major Negative / Major Put)** | 样条**最低点**(负伽马池最大幅度)——加速触发器/支撑边界;Vol 与 OI 双口径 |
-| **Net GEX** | 截断带内 GEX 柱之和(Vol 与 OI 双口径) |
-| **Put/Call 比** | OI 口径与 Volume 口径各一 |
+| **GEX 柱** | 每档 `GEX = [Σ(Call γ×OI) − Σ(Put γ×OI)] × spot² × 乘数`,Call 记正、Put 记负(OI 口径;gexbot 官方以 Volume 为主口径、OI 为侧栏口径,本看板采用 **OI 口径**) |
+| **Zero Gamma(Gamma Flip)** | OI 口径 GEX 样条的过零点,**取位于 Major Negative 与 Major Positive 之间的那个**(`zero_gamma_oi`) |
+| **Call Wall(Major Positive / Major Call)** | 样条**最高点**(正伽马池最大幅度)——主要阻力/减速带 |
+| **Put Wall(Major Negative / Major Put)** | 样条**最低点**(负伽马池最大幅度)——加速触发器/支撑边界 |
+| **Net GEX** | 截断带内 GEX 柱之和 |
+| **Put/Call 比** | OI 口径 |
 
 计算口径:
 
@@ -29,12 +29,10 @@
 ## 在线看板
 
 - 部署后访问:`https://<你的用户名>.github.io/<仓库名>/`
-- **两个数据文件、两种更新节奏(北京时间)**:
-  - `site/data_vol.json` — **Vol 口径**:交易时段**每 5 分钟**更新(GitHub Actions cron 的最小粒度;日盘 09:00–11:59、13:00–15:59,夜盘 21:00–23:59)
-  - `site/data_oi.json` — **OI 口径**:**每日 08:45 盘前**更新一次(gexbot 同款设计:OI 每天只动一次)
-- 看板布局:GEX 柱 **Vol 口径与 OI 口径各自独占一行、置于视图顶部**;下方依次为 OI 分布(每日)、累计 GEX + Zero Gamma、IV 微笑与明细表
-- **PVC 现价实时标注**:页面每 5 秒从新浪行情(`nf_` 期货接口,免登录 JSONP)拉取主力合约现价,头部大字号显示并在两张 GEX 柱图与累计图上画白色虚线/三角标注;新浪接口失败时自动回退到最近一次数据快照价
-- 页面每 5 分钟自动刷新数据;历史快照(JSONL)保存在 `data/history.jsonl`,由每日 OI 任务追加
+- **单一数据源 `site/data_oi.json`(OI 口径)**,由 `update-oi` 工作流**每日 08:45 盘前(北京时间)**更新一次
+- 看板布局:GEX 柱(OI 口径)置于视图顶部,下方依次为 OI 分布、累计 GEX + Zero Gamma(OI)、IV 微笑与明细表
+- **PVC 现价实时标注**:页面每 5 秒从新浪行情(`nf_` 期货接口,免登录 JSONP)拉取主力合约现价,头部大字号显示,并在 GEX 柱图(白色虚线上指)与累计图(白色三角)标注;新浪接口失败时自动回退到最近一次数据快照价
+- 页面每 5 分钟自动刷新;历史快照(JSONL)保存在 `data/history.jsonl`,由每日 OI 任务追加
 
 ## 一键部署(GitHub)
 
@@ -45,10 +43,7 @@
    (快期账户可在 <https://www.shinnytech.com/register-intro/> 免费注册,免费账户即可获取期货与商品期权实时行情。)
 3. **启用 Pages**:`Settings → Pages → Build and deployment → Source = GitHub Actions`。
 4. **触发一次运行**:`Actions → update-data → Run workflow`。首次运行会抓数据、部署页面。
-5. 之后两个 Actions 自动运行(**均为北京时间**):
-   - `update-oi`:每日 08:45 盘前更新 OI 口径(并提交 data_oi.json 与 history 回仓库)
-   - `update-vol`:交易日 09:00–11:59 / 13:00–15:59 / 21:00–23:59 每 5 分钟更新 Vol 口径并部署
-   (节假日闭市时数据不变,历史不会重复追加;GitHub Actions 定时任务最小粒度 5 分钟,如需真·每分钟可部署自托管 runner 或本地常驻进程)
+5. 之后 `update-oi` 工作流自动运行:**每日 08:45(北京时间)盘前**更新 OI 口径并部署(节假日闭市时数据不变,历史不会重复追加)。仓库同时保留了 `update-vol` 之外的全部文件;如需 Vol 口径,历史提交中可找回。
 
 ## 本地运行
 
