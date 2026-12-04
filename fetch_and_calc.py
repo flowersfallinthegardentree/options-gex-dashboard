@@ -18,6 +18,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 from tqsdk import TqApi, TqAuth
 
 ROOT = Path(__file__).resolve().parent
@@ -52,48 +53,87 @@ def wait_for(api, check, budget):
     return check()
 
 
-# ---------------- BSM ----------------
-def _npdf(x):
-    return math.exp(-0.5 * x * x) / math.sqrt(2 * math.pi)
+# ---------------- 美式期权定价(二叉树,期货标的) ----------------
+# DCE 商品期权标的为期货(Black-76 框架:标的漂移为 0)+ 美式提前行权
+# Leisen-Reimer 树:平滑二阶收敛,无 CRR 锯齿
+AM_N_IV = 100   # IV 反推用树步数
+AM_N_G = 200    # Gamma 用树步数
 
 
-def _ncdf(x):
-    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+def _lr_tree_params(F, K, T, r, sigma, cp, N):
+    """Leisen-Reimer 树参数(期货标的 b=0),返回 (u, d, p) 每期权数组"""
+    sq = sigma * math.sqrt(T)
+    d1 = np.log(F / K) / sq + 0.5 * sq
+    d2 = d1 - sq
+    eps = 1e-10
+    p2 = np.clip(_peizer_pratt(d2, N), eps, 1 - eps)   # 下行概率 h(d2)
+    p1 = np.clip(_peizer_pratt(d1, N), eps, 1 - eps)   # h(d1)
+    u = p1 / p2                                        # b=0:u = p'/p
+    d = (1.0 - p1) / (1.0 - p2)                        # d = (1-p')/(1-p)
+    return u, d, p2
 
 
-def bsm_price(S, K, T, r, sigma, cp):
-    if T <= 0 or sigma <= 0 or S <= 0 or K <= 0:
-        return max(cp * (S - K), 0.0)
-    d1 = (math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * math.sqrt(T))
-    d2 = d1 - sigma * math.sqrt(T)
-    if cp > 0:
-        return S * _ncdf(d1) - K * math.exp(-r * T) * _ncdf(d2)
-    return K * math.exp(-r * T) * _ncdf(-d2) - S * _ncdf(-d1)
+def _peizer_pratt(z, n):
+    """Peizer-Pratt 反演(Leisen-Reimer 1996 用)"""
+    a = (z / (n + 1.0 / 3.0)) ** 2 * (n + 1.0 / 6.0)
+    return 0.5 + np.sign(z) * 0.5 * np.sqrt(1.0 - np.exp(-np.minimum(a, 700.0)))
 
 
-def bsm_gamma(S, K, T, r, sigma):
-    if T <= 0 or sigma <= 0 or S <= 0 or K <= 0:
-        return 0.0
-    d1 = (math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / (sigma * math.sqrt(T))
-    return _npdf(d1) / (S * sigma * math.sqrt(T))
+def american_price_vec(F, K, T, r, sigma, cp, N, method="lr"):
+    """向量化美式期权定价:LR 树(平滑收敛)或 CRR 树;期货标的(漂移 0)+ 提前行权"""
+    F = np.asarray(F, dtype=float)
+    K = np.asarray(K, dtype=float)
+    sigma = np.asarray(sigma, dtype=float)
+    cp = np.asarray(cp, dtype=float)
+    if T <= 0:
+        return np.maximum(cp * (F - K), 0.0)
+    dt = T / N
+    if method == "crr":
+        u = np.exp(sigma * math.sqrt(dt))
+        d = 1.0 / u
+        p = (1.0 - d) / (u - d)          # 期货标的:风险中性漂移为 0
+    else:
+        u, d, p = _lr_tree_params(F, K, T, r, sigma, cp, N)
+    disc = math.exp(-r * dt)
+    j = np.arange(N + 1)
+    F_end = F[:, None] * (u[:, None] ** (N - j)) * (d[:, None] ** j)
+    V = np.maximum(cp[:, None] * (F_end - K[:, None]), 0.0)
+    for level in range(N - 1, -1, -1):
+        jl = np.arange(level + 1)
+        F_node = F[:, None] * (u[:, None] ** (level - jl)) * (d[:, None] ** jl)
+        exercise = np.maximum(cp[:, None] * (F_node - K[:, None]), 0.0)
+        hold = disc * (p[:, None] * V[:, :-1] + (1.0 - p[:, None]) * V[:, 1:])
+        V = np.maximum(exercise, hold)
+    return V[:, 0]
 
 
-def implied_vol(price, S, K, T, r, cp):
-    """二分法反推 IV;失败返回 None"""
-    intrinsic = max(cp * (S - K), 0.0)
-    if price is None or not math.isfinite(price) or price <= intrinsic + 1e-9:
-        return None
-    lo, hi = 1e-4, 5.0
-    if bsm_price(S, K, T, r, hi, cp) < price:
-        return None
-    for _ in range(80):
-        mid = 0.5 * (lo + hi)
-        if bsm_price(S, K, T, r, mid, cp) > price:
-            hi = mid
-        else:
-            lo = mid
-    iv = 0.5 * (lo + hi)
-    return iv if 0.001 <= iv <= 4.999 else None
+def american_iv_vec(price, F, K, T, r, cp, N=AM_N_IV):
+    """向量化二分反推美式 IV;无效项返回 NaN"""
+    price = np.asarray(price, dtype=float)
+    intrinsic = np.maximum(cp * (F - K), 0.0)
+    lo = np.full(F.shape, 1e-4)
+    hi = np.full(F.shape, 5.0)
+    ok = np.isfinite(price) & (price > intrinsic + 1e-9)
+    ok &= price < american_price_vec(F, K, T, r, hi, cp, N) - 1e-12  # σ=500% 也达不到 → 无解
+    sigma = 0.5 * (lo + hi)
+    for _ in range(45):
+        pv = american_price_vec(F, K, T, r, sigma, cp, N)
+        too_low = pv < price
+        lo = np.where(too_low, sigma, lo)
+        hi = np.where(too_low, hi, sigma)
+        sigma = 0.5 * (lo + hi)
+    pv = american_price_vec(F, K, T, r, sigma, cp, N)
+    ok &= np.abs(pv - price) <= np.maximum(price * 1e-4, 1e-4)
+    return np.where(ok, sigma, np.nan)
+
+
+def american_gamma_vec(F, K, T, r, sigma, cp, N=AM_N_G, h_rel=0.005):
+    """LR 树定价 + 中心差分求 Gamma:d²V/dF²"""
+    h = F * h_rel
+    p_hi = american_price_vec(F + h, K, T, r, sigma, cp, N)
+    p_lo = american_price_vec(F - h, K, T, r, sigma, cp, N)
+    p0 = american_price_vec(F, K, T, r, sigma, cp, N)
+    return (p_hi - 2.0 * p0 + p_lo) / (h * h)
 
 
 # ---------------- 主流程 ----------------
@@ -148,23 +188,35 @@ def fetch():
         T = max((expire_ts - now_ts) / (365.0 * 86400.0), 1e-4) if expire_ts else 30 / 365.0
         print(f"到期: {datetime.fromtimestamp(expire_ts).date() if expire_ts else '?'}  T={T:.4f}年")
 
-        # 4) IV 反推 + 兜底填充
-        for r in rows:
-            r["iv"] = implied_vol(r["price"], S, r["K"], T, RISK_FREE, r["cp"]) if r["price"] else None
-        valid = [r for r in rows if r["iv"] is not None]
-        for r in rows:
-            if r["iv"] is None:
-                near = sorted(valid, key=lambda x: abs(x["K"] - r["K"]))
-                r["iv"] = near[0]["iv"] if near else 0.20
+        # 4) 美式 IV 反推(向量化)+ 兜底填充
+        F = np.full(len(rows), S)
+        K = np.array([r["K"] for r in rows])
+        CP = np.array([r["cp"] for r in rows])
+        PX = np.array([r["price"] if r["price"] else np.nan for r in rows])
+        iv_arr = american_iv_vec(PX, F, K, T, RISK_FREE, CP)
+        valid_idx = [i for i in range(len(rows)) if math.isfinite(float(iv_arr[i]))]
+        for i, r in enumerate(rows):
+            iv = float(iv_arr[i])
+            if not math.isfinite(iv):
+                if valid_idx:
+                    j = min(valid_idx, key=lambda j: abs(rows[j]["K"] - r["K"]))
+                    iv = float(iv_arr[j])
+                else:
+                    iv = 0.20
                 r["iv_fallback"] = True
             else:
                 r["iv_fallback"] = False
+            r["iv"] = iv
         atm = min(rows, key=lambda r: abs(r["K"] - S))
         atm_iv = atm["iv"]
 
-        # 5) Gamma 与 GEX(做市商视角:卖 Call → 负 Gamma,卖 Put → 正 Gamma)
-        for r in rows:
-            g = bsm_gamma(S, r["K"], T, RISK_FREE, r["iv"])
+        # 5) 美式 Gamma 与 GEX(做市商视角:卖 Call → 负 Gamma,卖 Put → 正 Gamma)
+        iv_all = np.array([r["iv"] for r in rows])
+        gamma_arr = american_gamma_vec(F, K, T, RISK_FREE, iv_all, CP)
+        for i, r in enumerate(rows):
+            g = float(gamma_arr[i])
+            if not math.isfinite(g) or g < 0:
+                g = 0.0
             r["gamma"] = g
             r["gex"] = r["oi"] * g * mult * (-1.0 if r["cp"] > 0 else 1.0)
 
@@ -253,7 +305,7 @@ def fetch():
             "strikes": strike_rows,
             "notes": [
                 "做市商视角假设:市场 Call OI 视为做市商净卖 Call(负 Gamma),Put OI 视为净卖 Put(正 Gamma)",
-                "IV 由买一/卖一中价反推 BSM(大商所期权为美式,用欧式近似);无有效报价的档位用邻近行权价 IV 填充",
+                "IV 由买一/卖一中价经美式 CRR 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
                 "Gamma Flip = 累计 GEX 过零的价位;正 GEX 抑制波动,负 GEX 放大波动",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
