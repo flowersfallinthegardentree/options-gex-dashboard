@@ -84,83 +84,94 @@ function render(d) {
   destroyAll();
   const m = d.metrics, u = d.underlying;
   const strikes = d.strikes.map(s => s.strike);
-  const netGexPct = d.strikes.map(s => s.gex_per_1pct);
+  const gexOI = d.strikes.map(s => s.gex_oi_per_1pct);          // 官方口径:γ×量×spot²×乘数×0.01
+  const gexVol = d.strikes.map(s => s.gex_vol_per_1pct);
+  const inBand = d.strikes.map(s => !!s.in_band);
   const callOI = d.strikes.map(s => s.call_oi);
   const putOI = d.strikes.map(s => -s.put_oi);
   const callIV = d.strikes.map(s => (s.call_iv || null));
   const putIV = d.strikes.map(s => (s.put_iv || null));
-  // 累计 GEX
-  let acc = 0; const cum = d.strikes.map(s => (acc += s.gex_per_1pct));
-  // 现价与 flip 在累计曲线上的插值点
   const spot = u.price;
+  // 带内(截断范围)行权价用于累计与样条示意
+  const bandIdx = d.strikes.map((s, i) => i).filter(i => inBand[i]);
+  const bandStrikes = bandIdx.map(i => strikes[i]);
+  let acc = 0;
+  const cum = d.strikes.map((s, i) => inBand[i] ? (acc += gexOI[i]) : null);
   const interp = (x) => {
     if (x === null || x === undefined) return null;
-    const arr = d.strikes;
-    if (x <= arr[0].strike) return arr[0].gex_per_1pct;
+    const arr = bandStrikes;
+    if (x <= arr[0]) return 0;
     for (let i = 1; i < arr.length; i++) {
-      if (x <= arr[i].strike) {
+      if (x <= arr[i]) {
         const a = arr[i - 1], b = arr[i];
-        const t = (x - a.strike) / (b.strike - a.strike);
-        return a.gex_per_1pct * (1 - t) + b.gex_per_1pct * t;
+        const ia = d.strikes.findIndex(s => s.strike === a), ib = d.strikes.findIndex(s => s.strike === b);
+        const t = (x - a) / (b - a);
+        return gexOI[ia] * (1 - t) + gexOI[ib] * t;
       }
     }
-    return arr[arr.length - 1].gex_per_1pct;
+    return gexOI[d.strikes.length - 1];
   };
-  let spotCum = 0; for (let i = 0; i < d.strikes.length; i++) {
-    spotCum += d.strikes[i].gex_per_1pct;
+  let spotCum = 0;
+  for (let i = 0; i < d.strikes.length; i++) {
+    if (inBand[i]) spotCum += gexOI[i];
     if (strikes[i] >= spot) break;
   }
   const flipCum = m.gamma_flip !== null ? (() => {
     let a = 0;
-    for (let i = 0; i < d.strikes.length; i++) { a += d.strikes[i].gex_per_1pct; if (strikes[i] >= m.gamma_flip) break; }
+    for (let i = 0; i < d.strikes.length; i++) {
+      if (inBand[i]) a += gexOI[i];
+      if (strikes[i] >= m.gamma_flip) break;
+    }
     return a;
   })() : null;
-  const flipAt = m.gamma_flip === null ? null : interp(m.gamma_flip);
 
-  const gexTotal = m.net_gex_per_1pct;
+  const gexTotal = m.net_gex_oi_per_1pct;
   const gexCls = gexTotal >= 0 ? "pos" : "neg";
-  const gexText = gexTotal >= 0 ? "正伽马 · 抑制波动" : "负伽马 · 放大波动";
-  const wallText = (w) => w && w.length ? w.map(x => fmt(x.strike)).join(" / ") : "—";
+  const gexText = gexTotal >= 0 ? "正伽马区 · 阻力/减速" : "负伽马区 · 加速/支撑";
+  const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
 
   document.getElementById("main").innerHTML = `
   <div class="kpis">
     <div class="kpi"><div class="label">主力合约</div>
       <div class="value blue">${u.code}</div>
       <div class="extra">价格 ${fmt(u.price, 2)} · OI ${fmt(u.open_interest)}</div></div>
-    <div class="kpi"><div class="label">Net GEX / 1% 波动</div>
+    <div class="kpi"><div class="label">Net GEX(OI 口径 / 1%)</div>
       <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
       <div class="extra">${gexText}</div></div>
-    <div class="kpi"><div class="label">Net GEX / 点</div>
-      <div class="value">${signed(m.net_gex_per_point, 4)}</div>
-      <div class="extra">乘数 ${m.multiplier} 吨/手</div></div>
-    <div class="kpi"><div class="label">Gamma Flip</div>
-      <div class="value amber">${m.gamma_flip !== null ? fmt(m.gamma_flip, 0) : "区间外"}</div>
+    <div class="kpi"><div class="label">Net GEX(Vol 口径 / 1%)</div>
+      <div class="value">${signed(m.net_gex_vol_per_1pct, 0)}</div>
+      <div class="extra">截断 ±${(m.gex_band_pct * 100).toFixed(0)}% · 乘数 ${m.multiplier}</div></div>
+    <div class="kpi"><div class="label">Gamma Flip(0 GEX)</div>
+      <div class="value amber">${m.gamma_flip !== null ? fmt(m.gamma_flip, 0) : "带内无过零"}</div>
       <div class="extra">距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
-    <div class="kpi"><div class="label">Call Wall(阻力)</div>
-      <div class="value" style="color:${GREEN}">${wallText(m.call_wall)}</div>
-      <div class="extra">Call 总 OI ${fmt(m.total_call_oi)}</div></div>
-    <div class="kpi"><div class="label">Put Wall(支撑)</div>
-      <div class="value" style="color:${RED}">${wallText(m.put_wall)}</div>
-      <div class="extra">Put 总 OI ${fmt(m.total_put_oi)}</div></div>
+    <div class="kpi"><div class="label">Call Wall(样条峰)</div>
+      <div class="value" style="color:${GREEN}">${m.call_wall ? fmt(m.call_wall.strike, 0) : "无正伽马池"}</div>
+      <div class="extra">${m.call_wall ? "主峰 +" + fmt(m.call_wall.gex_oi_per_1pct, 0) + " / 1%" : ""} · OI 顶 ${oiTop(m.top_call_oi)}</div></div>
+    <div class="kpi"><div class="label">Put Wall(样条谷)</div>
+      <div class="value" style="color:${RED}">${m.put_wall ? fmt(m.put_wall.strike, 0) : "无负伽马池"}</div>
+      <div class="extra">${m.put_wall ? "主谷 " + fmt(m.put_wall.gex_oi_per_1pct, 0) + " / 1%" : ""} · OI 顶 ${oiTop(m.top_put_oi)}</div></div>
     <div class="kpi"><div class="label">ATM IV</div>
       <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
       <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
   </div>
   <div class="grid">
     <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1"></canvas></div>
-    <div class="panel"><h2>每档净 GEX(做市商视角,元/1%波动)</h2><canvas id="c2"></canvas></div>
-    <div class="panel"><h2>累计 GEX 与 Gamma Flip</h2><canvas id="c3"></canvas></div>
+    <div class="panel"><h2>GEX 柱(官方口径 γ×量×spot²×乘数;灰=截断带外)
+      <button id="gexToggle" onclick="toggleGex()">切换 Vol 口径</button></h2><canvas id="c2"></canvas></div>
+    <div class="panel"><h2>带内累计 GEX 与 Gamma Flip(样条过零点)</h2><canvas id="c3"></canvas></div>
     <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4"></canvas></div>
   </div>
   <table>
-    <thead><tr><th>行权价</th><th>Call OI</th><th>Put OI</th><th>Call IV</th><th>Put IV</th><th>Call γ</th><th>Put γ</th><th>净 GEX/1%</th></tr></thead>
+    <thead><tr><th>行权价</th><th>Call OI</th><th>Put OI</th><th>Call IV</th><th>Put IV</th><th>Call γ</th><th>Put γ</th><th>GEX/1%(OI)</th><th>GEX/1%(Vol)</th></tr></thead>
     <tbody>
       ${d.strikes.map(s => {
         const cls = Math.abs(s.strike - spot) < 0.01 ? " class='spot-row'" : "";
-        return `<tr${cls}><td><b>${fmt(s.strike)}</b></td><td>${fmt(s.call_oi)}</td><td>${fmt(s.put_oi)}</td>
+        const dim = s.in_band ? "" : " style='opacity:.45'";
+        return `<tr${cls}${dim}><td><b>${fmt(s.strike)}</b></td><td>${fmt(s.call_oi)}</td><td>${fmt(s.put_oi)}</td>
           <td>${(s.call_iv * 100).toFixed(1)}%</td><td>${(s.put_iv * 100).toFixed(1)}%</td>
           <td>${s.call_gamma.toFixed(5)}</td><td>${s.put_gamma.toFixed(5)}</td>
-          <td style="color:${s.gex_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_per_1pct, 0)}</td></tr>`;
+          <td style="color:${s.gex_oi_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_oi_per_1pct, 0)}</td>
+          <td style="color:${s.gex_vol_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_vol_per_1pct, 0)}</td></tr>`;
       }).join("")}
     </tbody>
   </table>
@@ -181,26 +192,36 @@ function render(d) {
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
+  const barColor = (v, i) => !inBand[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
+  const wallPts = [];
+  if (m.call_wall) wallPts.push({ x: m.call_wall.strike, y: m.call_wall.gex_oi_per_1pct });
+  if (m.put_wall) wallPts.push({ x: m.put_wall.strike, y: m.put_wall.gex_oi_per_1pct });
   mkChart("c2", { type: "bar", data: { labels: strikes,
-    datasets: [{ label: "净 GEX/1%", data: netGexPct,
-      backgroundColor: netGexPct.map(v => v >= 0 ? GREEN + "aa" : RED + "aa"), borderWidth: 0 }]},
+    datasets: [
+      { label: "GEX/1%(OI)", data: gexOI, backgroundColor: gexOI.map(barColor), borderWidth: 0 },
+      { label: "GEX/1%(Vol)", data: gexVol, backgroundColor: gexVol.map(barColor), borderWidth: 0, hidden: true },
+      { type: "scatter", label: "Call Wall(样条峰)", data: m.call_wall ? [{ x: m.call_wall.strike, y: m.call_wall.gex_oi_per_1pct }] : [],
+        backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 10, borderWidth: 0 },
+      { type: "scatter", label: "Put Wall(样条谷)", data: m.put_wall ? [{ x: m.put_wall.strike, y: m.put_wall.gex_oi_per_1pct }] : [],
+        backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 10, borderWidth: 0 },
+    ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false } },
+      plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
 
   mkChart("c3", { type: "line", data: { labels: strikes,
     datasets: [
-      { label: "累计 GEX/1%", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
-        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2 },
-      { label: "现价", data: strikes.map((s, i) => i === -1 ? 0 : null),
-        pointRadius: 0 },
+      { label: "带内累计 GEX/1%", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
+        fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2, spanGaps: false },
+      { label: "0 GEX", data: strikes.map(() => 0), borderColor: DIM, borderDash: [5, 5],
+        pointRadius: 0, borderWidth: 1, fill: false },
       { type: "scatter", label: "现价", data: [{ x: spot, y: spotCum }],
         backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 0 },
-      { type: "scatter", label: "Gamma Flip", data: flipAt !== null ? [{ x: m.gamma_flip, y: flipCum }] : [],
+      { type: "scatter", label: "Gamma Flip", data: m.gamma_flip !== null ? [{ x: m.gamma_flip, y: flipCum }] : [],
         backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 0 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM, filter: item => item.text !== "现价" } } },
+      plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
 
   mkChart("c4", { type: "line", data: { labels: strikes,
@@ -212,6 +233,16 @@ function render(d) {
       plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
+}
+
+function toggleGex() {
+  const c = charts["c2"];
+  if (!c) return;
+  const oi = c.data.datasets[0], vol = c.data.datasets[1];
+  oi.hidden = !oi.hidden; vol.hidden = !vol.hidden;
+  c.update();
+  const btn = document.getElementById("gexToggle");
+  if (btn) btn.textContent = oi.hidden ? "切换 OI 口径" : "切换 Vol 口径";
 }
 
 load();
