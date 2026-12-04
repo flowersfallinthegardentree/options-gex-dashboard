@@ -138,7 +138,6 @@ function togglePanels() {
 function render() {
   destroyAll();
   const o = state.oi, m = o.metrics, u = o.underlying;
-  const spot = state.livePx;
   const ss = o.strikes;
   const lb = ss.map(s => s.strike);
   const bar = ss.map(s => s.gex_oi_per_1pct);
@@ -177,21 +176,6 @@ function render() {
     <div class="panel fold" id="p2"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><div class="pbody"><canvas id="c1"></canvas></div></div>
     <div class="panel fold" id="p3"><h2>隐含波动率 IV 微笑(Call/Put)</h2><div class="pbody"><canvas id="c4"></canvas></div></div>
   </div>
-  <table>
-    <thead><tr><th>行权价</th><th class="cgrn">Call γ</th><th class="cred">Put γ</th><th class="cgrn">Call IV</th><th class="cred">Put IV</th>
-      <th>GEX/1%(OI)</th><th class="cgrn">Call OI</th><th class="cred">Put OI</th></tr></thead>
-    <tbody>
-      ${ss.map(s => {
-        const cls = Math.abs(s.strike - spot) < 0.01 ? " class='spot-row'" : "";
-        const dim = s.in_band ? "" : " style='opacity:.45'";
-        return `<tr${cls}${dim}><td><b>${fmt(s.strike)}</b></td>
-          <td class="cgrn">${s.call_gamma.toFixed(5)}</td><td class="cred">${s.put_gamma.toFixed(5)}</td>
-          <td class="cgrn">${(s.call_iv * 100).toFixed(1)}%</td><td class="cred">${(s.put_iv * 100).toFixed(1)}%</td>
-          <td style="color:${s.gex_oi_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_oi_per_1pct, 0)}</td>
-          <td class="cgrn">${fmt(s.call_oi)}</td><td class="cred">${fmt(s.put_oi)}</td></tr>`;
-      }).join("")}
-    </tbody>
-  </table>
   <div class="foot">
     ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
     OI 快照 ${o.generated_at}(北京时间) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
