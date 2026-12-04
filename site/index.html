@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PVC 期权 GEX 看板 | Open Interest · Call/Put Wall · Zero Gamma</title>
+<title>PVC 期权 GEX 看板(OI 口径) | Open Interest · Call/Put Wall · Zero Gamma</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root {
@@ -33,7 +33,6 @@
   .kpi .extra { font-size: 11px; color: var(--dim); margin-top: 3px; }
   .pos { color: var(--green); } .neg { color: var(--red); } .blue { color: var(--blue); } .amber { color: var(--amber); }
   .cgrn { color: var(--green); } .cred { color: var(--red); }
-  .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
   .full { grid-column: 1 / -1; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
@@ -41,8 +40,8 @@
   .panel canvas { max-height: 300px; }
   .full canvas { max-height: 260px; }
   .badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
-  .b-vol { background: #1d3a5f; color: #7db4ff; }
   .b-oi { background: #3a2f14; color: #e5b95c; }
+  .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
   table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
   th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
   th { color: var(--dim); font-weight: 600; }
@@ -56,7 +55,7 @@
 </head>
 <body>
 <header>
-  <h1>PVC 期权 GEX 看板<span class="sub">gexbot classic 口径 · Vol 柱 5 分钟 / OI 柱每日</span></h1>
+  <h1>PVC 期权 GEX 看板<span class="sub">gexbot classic 口径 · OI(Open Interest)· 每日盘前更新</span></h1>
   <div class="livebox">
     <div class="live">
       <div class="lab">PVC 现价(新浪实时 · 北京时间)</div>
@@ -64,14 +63,13 @@
       <div class="tm" id="liveTm">等待行情…</div>
     </div>
     <div class="meta">
-      <div>Vol 更新:<span class="ts" id="tsVol">—</span></div>
       <div>OI 更新:<span class="ts" id="tsOi">—</span></div>
       <div style="margin-top:4px"><button onclick="load()">立即刷新</button></div>
     </div>
   </div>
 </header>
 <main id="main">
-  <div class="err">数据加载中…(若长时间无数据,请确认 Actions 已运行并已发布 Pages)</div>
+  <div class="err">数据加载中…(若长时间无数据,请确认 update-oi workflow 已运行并已发布 Pages)</div>
 </main>
 <script>
 "use strict";
@@ -80,21 +78,20 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
   : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
-const state = { vol: null, oi: null, livePx: null, liveTm: "" };
+const state = { oi: null, livePx: null, liveTm: "" };
 const SPOT_DS = {};
 
 function load() {
-  Promise.all([
-    fetch("data_vol.json?ts=" + Date.now(), { cache: "no-store" }).then(r => { if (!r.ok) throw new Error("vol " + r.status); return r.json(); }),
-    fetch("data_oi.json?ts=" + Date.now(), { cache: "no-store" }).then(r => { if (!r.ok) throw new Error("oi " + r.status); return r.json(); }),
-  ]).then(([vol, oi]) => {
-    state.vol = vol; state.oi = oi;
-    if (state.livePx === null) state.livePx = vol.underlying.price;
-    render();
-  }).catch(e => {
-    document.getElementById("main").innerHTML =
-      '<div class="err">数据加载失败(' + e.message + ')。<br>请确认 update-oi 与 update-vol 两个 workflow 都已运行过并已发布 Pages。</div>';
-  });
+  fetch("data_oi.json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error("oi " + r.status); return r.json(); })
+    .then(oi => {
+      state.oi = oi;
+      if (state.livePx === null) state.livePx = oi.underlying.price;
+      render();
+    }).catch(e => {
+      document.getElementById("main").innerHTML =
+        '<div class="err">数据加载失败(' + e.message + ')。<br>请确认 update-oi workflow 已运行过并已发布 Pages。</div>';
+    });
 }
 
 function destroyAll() {
@@ -107,171 +104,134 @@ function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), 
 
 function render() {
   destroyAll();
-  const v = state.vol, o = state.oi, m = v.metrics, mo = o.metrics, u = v.underlying;
+  const o = state.oi, m = o.metrics, u = o.underlying;
   const spot = state.livePx;
-  const sVol = v.strikes, sOi = o.strikes;
-  const lbVol = sVol.map(s => s.strike), lbOi = sOi.map(s => s.strike);
-  const barVol = sVol.map(s => s.gex_vol_per_1pct);
-  const barOi = sOi.map(s => s.gex_oi_per_1pct);
-  const inVol = sVol.map(s => !!s.in_band), inOi = sOi.map(s => !!s.in_band);
-  const barC = (arr, inb, i) => !inb[i] ? "#3a4a6b" : (arr[i] >= 0 ? GREEN + "bb" : RED + "bb");
+  const ss = o.strikes;
+  const lb = ss.map(s => s.strike);
+  const bar = ss.map(s => s.gex_oi_per_1pct);
+  const inb = ss.map(s => !!s.in_band);
+  const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
 
-  // 累计(Vol 带内)
+  // 累计(OI 带内)
   let acc = 0;
-  const cum = sVol.map((s, i) => inVol[i] ? (acc += barVol[i]) : null);
-  // 累计值到 x 为止(用于现价/Zero Gamma 标记的 y 坐标)
+  const cum = ss.map((s, i) => inb[i] ? (acc += bar[i]) : null);
   const cumAt = (x) => {
     if (x === null || x === undefined) return null;
     let a = 0;
-    for (let i = 0; i < sVol.length; i++) {
-      if (inVol[i]) a += barVol[i];
-      if (lbVol[i] >= x) break;
+    for (let i = 0; i < ss.length; i++) {
+      if (inb[i]) a += bar[i];
+      if (lb[i] >= x) break;
     }
     return a;
   };
   const spotCum = cumAt(spot);
-  const flipCum = m.zero_gamma !== null ? cumAt(m.zero_gamma) : null;
+  const flipCum = m.zero_gamma_oi !== null ? cumAt(m.zero_gamma_oi) : null;
 
-  const gexTotal = m.net_gex_vol_per_1pct;
+  const gexTotal = m.net_gex_oi_per_1pct;
   const gexCls = gexTotal >= 0 ? "pos" : "neg";
   const gexText = gexTotal >= 0 ? "正伽马区 · 阻力/减速" : "负伽马区 · 加速/支撑";
   const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
-
-  // 表格合并(按行权价):OI 列来自每日文件,Vol 列来自 5 分钟文件
-  const byK = {};
-  sOi.forEach(s => { byK[s.strike] = byK[s.strike] || {}; Object.assign(byK[s.strike], s); });
-  sVol.forEach(s => {
-    byK[s.strike] = byK[s.strike] || { strike: s.strike };
-    Object.assign(byK[s.strike], { call_gamma_v: s.call_gamma, put_gamma_v: s.put_gamma,
-      call_iv_v: s.call_iv, put_iv_v: s.put_iv,
-      gex_vol_per_1pct: s.gex_vol_per_1pct, call_volume: s.call_volume, put_volume: s.put_volume });
-  });
-  const rows = Object.values(byK).sort((a, b) => a.strike - b.strike);
 
   document.getElementById("main").innerHTML = `
   <div class="kpis">
     <div class="kpi"><div class="label">主力合约</div>
       <div class="value blue">${u.code}</div>
-      <div class="extra">数据价 ${fmt(u.price, 2)} · OI ${fmt(o.underlying.open_interest)}(每日)</div></div>
-    <div class="kpi"><div class="label">Net GEX(Vol 当日 / 1% · 5分)</div>
-      <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
-      <div class="extra">${gexText} · 交易日初清零</div></div>
+      <div class="extra">数据价 ${fmt(u.price, 2)} · OI ${fmt(u.open_interest)}</div></div>
     <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
-      <div class="value">${signed(mo.net_gex_oi_per_1pct, 0)}</div>
-      <div class="extra">截断 ±${(mo.gex_band_pct * 100).toFixed(0)}% · 乘数 ${mo.multiplier}</div></div>
-    <div class="kpi"><div class="label">Zero Gamma(Vol)</div>
-      <div class="value amber">${m.zero_gamma !== null ? fmt(m.zero_gamma, 1) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.zero_gamma_oi !== null ? fmt(mo.zero_gamma_oi, 1) : "—"} · 距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
-    <div class="kpi"><div class="label">Call Wall(Vol)</div>
-      <div class="value" style="color:${GREEN}">${m.mpos_vol ? fmt(m.mpos_vol.strike, 1) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.mpos_oi ? fmt(mo.mpos_oi.strike, 1) : "—"} · OI 顶 ${oiTop(mo.top_call_oi)}</div></div>
-    <div class="kpi"><div class="label">Put Wall(Vol)</div>
-      <div class="value" style="color:${RED}">${m.mneg_vol ? fmt(m.mneg_vol.strike, 1) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.mneg_oi ? fmt(mo.mneg_oi.strike, 1) : "—"} · OI 顶 ${oiTop(mo.top_put_oi)}</div></div>
+      <div class="value ${gexCls}">${signed(gexTotal, 0)}</div>
+      <div class="extra">${gexText} · 截断 ±${(m.gex_band_pct * 100).toFixed(0)}% · 乘数 ${m.multiplier}</div></div>
+    <div class="kpi"><div class="label">Zero Gamma(OI)</div>
+      <div class="value amber">${m.zero_gamma_oi !== null ? fmt(m.zero_gamma_oi, 1) : "—"}</div>
+      <div class="extra">距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
+    <div class="kpi"><div class="label">Call Wall(OI 样条峰)</div>
+      <div class="value" style="color:${GREEN}">${m.mpos_oi ? fmt(m.mpos_oi.strike, 1) : "—"}</div>
+      <div class="extra">OI 顶 ${oiTop(m.top_call_oi)}</div></div>
+    <div class="kpi"><div class="label">Put Wall(OI 样条谷)</div>
+      <div class="value" style="color:${RED}">${m.mneg_oi ? fmt(m.mneg_oi.strike, 1) : "—"}</div>
+      <div class="extra">OI 顶 ${oiTop(m.top_put_oi)}</div></div>
     <div class="kpi"><div class="label">ATM IV</div>
       <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
-      <div class="extra">PCR OI ${mo.put_call_oi_ratio !== null ? mo.put_call_oi_ratio : "—"} · PCR Vol ${m.put_call_vol_ratio !== null ? m.put_call_vol_ratio : "—"} · DTE ${m.dte_days}</div></div>
+      <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
   </div>
   <div class="grid">
-    <div class="panel full"><h2>GEX 柱 — Vol 口径<span class="badge b-vol">当日累计 · 每 5 分钟 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 白虚线=实时现价 · 灰=截断带外</span></h2><canvas id="cVol"></canvas></div>
     <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 白虚线=实时现价 · 灰=截断带外</span></h2><canvas id="cOi"></canvas></div>
-    <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put · 每日)</h2><canvas id="c1"></canvas></div>
-    <div class="panel"><h2>带内累计 GEX(Vol)与 Zero Gamma</h2><canvas id="c3"></canvas></div>
-    <div class="panel"><h2>隐含波动率 IV 微笑(每 5 分)</h2><canvas id="c4"></canvas></div>
+    <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1"></canvas></div>
+    <div class="panel"><h2>带内累计 GEX(OI)与 Zero Gamma</h2><canvas id="c3"></canvas></div>
+    <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4"></canvas></div>
   </div>
   <table>
-    <thead><tr><th>行权价</th><th>Call γ</th><th>Put γ</th><th>Call IV</th><th>Put IV</th>
-      <th>GEX/1%(OI · 每日)</th><th>GEX/1%(Vol · 5分)</th><th>Call OI</th><th>Put OI</th><th>Call 成交</th><th>Put 成交</th></tr></thead>
+    <thead><tr><th>行权价</th><th class="cgrn">Call γ</th><th class="cred">Put γ</th><th class="cgrn">Call IV</th><th class="cred">Put IV</th>
+      <th>GEX/1%(OI)</th><th class="cgrn">Call OI</th><th class="cred">Put OI</th></tr></thead>
     <tbody>
-      ${rows.map(s => {
+      ${ss.map(s => {
         const cls = Math.abs(s.strike - spot) < 0.01 ? " class='spot-row'" : "";
-        return `<tr${cls}><td><b>${fmt(s.strike)}</b></td>
-          <td>${(s.call_gamma_v ?? 0).toFixed(5)}</td><td>${(s.put_gamma_v ?? 0).toFixed(5)}</td>
-          <td>${((s.call_iv_v ?? 0) * 100).toFixed(1)}%</td><td>${((s.put_iv_v ?? 0) * 100).toFixed(1)}%</td>
-          <td style="color:${(s.gex_oi_per_1pct ?? 0) >= 0 ? GREEN : RED}">${signed(s.gex_oi_per_1pct ?? 0, 0)}</td>
-          <td style="color:${(s.gex_vol_per_1pct ?? 0) >= 0 ? GREEN : RED}">${signed(s.gex_vol_per_1pct ?? 0, 0)}</td>
-          <td>${fmt(s.call_oi ?? 0)}</td><td>${fmt(s.put_oi ?? 0)}</td>
-          <td>${fmt(s.call_volume ?? 0)}</td><td>${fmt(s.put_volume ?? 0)}</td></tr>`;
+        const dim = s.in_band ? "" : " style='opacity:.45'";
+        return `<tr${cls}${dim}><td><b>${fmt(s.strike)}</b></td>
+          <td class="cgrn">${s.call_gamma.toFixed(5)}</td><td class="cred">${s.put_gamma.toFixed(5)}</td>
+          <td class="cgrn">${(s.call_iv * 100).toFixed(1)}%</td><td class="cred">${(s.put_iv * 100).toFixed(1)}%</td>
+          <td style="color:${s.gex_oi_per_1pct >= 0 ? GREEN : RED}">${signed(s.gex_oi_per_1pct, 0)}</td>
+          <td class="cgrn">${fmt(s.call_oi)}</td><td class="cred">${fmt(s.put_oi)}</td></tr>`;
       }).join("")}
     </tbody>
   </table>
   <div class="foot">
-    ${v.notes.map(n => "· " + n).join("<br>")}<br>
-    Vol 快照 ${v.generated_at}(北京时间) · OI 快照 ${o.generated_at}(北京时间) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
+    ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
+    OI 快照 ${o.generated_at}(北京时间) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
   </div>`;
 
-  document.getElementById("tsVol").textContent = v.generated_at;
   document.getElementById("tsOi").textContent = o.generated_at;
 
-  // ---- GEX 柱:Vol 口径 ----
-  const yMax = Math.max(...barVol.map(Math.abs), 1) * 1.15;
-  const spotLine = (y) => ({ type: "line", label: "现价(实时)", data: [{ x: spot, y: 0 }, { x: spot, y: y }],
-    borderColor: "#ffffff", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 });
-  mkChart("cVol", { type: "bar", data: { labels: lbVol,
-    datasets: [
-      { label: "GEX/1%(Vol)", data: barVol, backgroundColor: barVol.map((v, i) => barC(barVol, inVol, i)), borderWidth: 0 },
-      { type: "scatter", label: "Call Wall(Vol)", data: m.mpos_vol ? [{ x: m.mpos_vol.strike, y: m.mpos_vol.gex_vol_per_1pct }] : [],
-        backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 10, borderWidth: 0 },
-      { type: "scatter", label: "Put Wall(Vol)", data: m.mneg_vol ? [{ x: m.mneg_vol.strike, y: m.mneg_vol.gex_vol_per_1pct }] : [],
-        backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 10, borderWidth: 0 },
-      spotLine(yMax),
-    ]},
-    options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } } },
-      scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } }, y: { ticks: { color: DIM } } } } });
-  SPOT_DS["cVol"] = charts["cVol"].data.datasets[3];
-
   // ---- GEX 柱:OI 口径 ----
-  const yMaxO = Math.max(...barOi.map(Math.abs), 1) * 1.15;
-  mkChart("cOi", { type: "bar", data: { labels: lbOi,
+  const yMax = Math.max(...bar.map(Math.abs), 1) * 1.15;
+  const spotLine = { type: "line", label: "现价(实时)", data: [{ x: spot, y: 0 }, { x: spot, y: yMax }],
+    borderColor: "#ffffff", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 };
+  mkChart("cOi", { type: "bar", data: { labels: lb,
     datasets: [
-      { label: "GEX/1%(OI)", data: barOi, backgroundColor: barOi.map((v, i) => barC(barOi, inOi, i)), borderWidth: 0 },
-      { type: "scatter", label: "Call Wall(OI)", data: mo.mpos_oi ? [{ x: mo.mpos_oi.strike, y: mo.mpos_oi.gex_oi_per_1pct }] : [],
-        backgroundColor: "transparent", borderColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 2 },
-      { type: "scatter", label: "Put Wall(OI)", data: mo.mneg_oi ? [{ x: mo.mneg_oi.strike, y: mo.mneg_oi.gex_oi_per_1pct }] : [],
-        backgroundColor: "transparent", borderColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 2 },
-      spotLine(yMaxO),
+      { label: "GEX/1%(OI)", data: bar, backgroundColor: bar.map(barC), borderWidth: 0 },
+      { type: "scatter", label: "Call Wall(OI)", data: m.mpos_oi ? [{ x: m.mpos_oi.strike, y: m.mpos_oi.gex_oi_per_1pct }] : [],
+        backgroundColor: "transparent", borderColor: "#ffffff", pointStyle: "triangle", pointRadius: 10, borderWidth: 2 },
+      { type: "scatter", label: "Put Wall(OI)", data: m.mneg_oi ? [{ x: m.mneg_oi.strike, y: m.mneg_oi.gex_oi_per_1pct }] : [],
+        backgroundColor: "transparent", borderColor: AMBER, pointStyle: "rectRot", pointRadius: 10, borderWidth: 2 },
+      spotLine,
     ]},
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } }, y: { ticks: { color: DIM } } } } });
   SPOT_DS["cOi"] = charts["cOi"].data.datasets[3];
 
-  // ---- OI 分布(每日) ----
-  mkChart("c1", { type: "bar", data: { labels: lbOi,
+  // ---- OI 分布 ----
+  mkChart("c1", { type: "bar", data: { labels: lb,
     datasets: [
-      { label: "Call OI", data: sOi.map(s => s.call_oi), backgroundColor: GREEN + "cc", borderWidth: 0 },
-      { label: "Put OI", data: sOi.map(s => -s.put_oi), backgroundColor: RED + "cc", borderWidth: 0 },
+      { label: "Call OI", data: ss.map(s => s.call_oi), backgroundColor: GREEN + "cc", borderWidth: 0 },
+      { label: "Put OI", data: ss.map(s => -s.put_oi), backgroundColor: RED + "cc", borderWidth: 0 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
-  // ---- 累计(Vol)与 Zero Gamma ----
-  mkChart("c3", { type: "line", data: { labels: lbVol,
+  // ---- 累计(OI)与 Zero Gamma ----
+  mkChart("c3", { type: "line", data: { labels: lb,
     datasets: [
-      { label: "带内累计 GEX/1%(Vol)", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
+      { label: "带内累计 GEX/1%(OI)", data: cum, borderColor: BLUE, backgroundColor: BLUE + "22",
         fill: true, tension: 0.3, pointRadius: 0, borderWidth: 2, spanGaps: false },
-      { label: "0 GEX", data: lbVol.map(() => 0), borderColor: DIM, borderDash: [5, 5],
+      { label: "0 GEX", data: lb.map(() => 0), borderColor: DIM, borderDash: [5, 5],
         pointRadius: 0, borderWidth: 1, fill: false },
       { type: "scatter", label: "现价", data: [{ x: spot, y: spotCum }],
         backgroundColor: "#ffffff", pointStyle: "triangle", pointRadius: 9, borderWidth: 0 },
-      { type: "scatter", label: "Zero Gamma(Vol)", data: m.zero_gamma !== null ? [{ x: m.zero_gamma, y: flipCum }] : [],
+      { type: "scatter", label: "Zero Gamma(OI)", data: m.zero_gamma_oi !== null ? [{ x: m.zero_gamma_oi, y: flipCum }] : [],
         backgroundColor: AMBER, pointStyle: "rectRot", pointRadius: 9, borderWidth: 0 },
-      { type: "scatter", label: "Zero Gamma(OI)", data: mo.zero_gamma_oi !== null ? [{ x: mo.zero_gamma_oi, y: cumAt(mo.zero_gamma_oi) }] : [],
-        backgroundColor: "transparent", borderColor: AMBER, pointStyle: "rectRot", pointRadius: 7, borderWidth: 2 },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: DIM } } },
       scales: { x: { ticks: { color: DIM, maxTicksLimit: 16 } }, y: { ticks: { color: DIM } } } } });
   SPOT_DS["c3"] = charts["c3"].data.datasets[2];
 
-  // ---- IV 微笑(每 5 分) ----
-  mkChart("c4", { type: "line", data: { labels: lbVol,
+  // ---- IV 微笑 ----
+  mkChart("c4", { type: "line", data: { labels: lb,
     datasets: [
-      { label: "Call IV", data: sVol.map(s => s.call_iv ? s.call_iv * 100 : null), borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false },
-      { label: "Put IV", data: sVol.map(s => s.put_iv ? s.put_iv * 100 : null), borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false },
+      { label: "Call IV", data: ss.map(s => s.call_iv ? s.call_iv * 100 : null), borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false },
+      { label: "Put IV", data: ss.map(s => s.put_iv ? s.put_iv * 100 : null), borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
       plugins: { legend: { labels: { color: DIM } } },
@@ -288,7 +248,6 @@ function updateLiveUI() {
   const tm = document.getElementById("liveTm");
   if (tm) tm.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "使用数据快照价";
   if (!state.cumAt) return;
-  // 现价垂线/标记随实时价移动
   Object.keys(SPOT_DS).forEach(id => {
     const ds = SPOT_DS[id];
     const c = charts[id];
@@ -305,7 +264,7 @@ function updateLiveUI() {
 
 // ---- 新浪实时期货行情(JSONP,免登录;失败自动回退数据快照价) ----
 function liveQuote() {
-  const code = (state.vol && state.vol.underlying.code || "").toUpperCase();
+  const code = (state.oi && state.oi.underlying.code || "").toUpperCase();
   if (!code) return;
   const cb = "hq_str_nf_" + code;
   const s = document.createElement("script");
