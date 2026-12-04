@@ -42,9 +42,10 @@
   .badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
   .b-oi { background: #3a2f14; color: #e5b95c; }
   .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
-  .fold h2 { cursor: pointer; user-select: none; }
-  .fold h2:hover { color: var(--text); }
-  .caret { float: right; margin-left: 8px; color: var(--dim); font-weight: 700; }
+  .fold h2 { cursor: default; }
+  .ctrl { margin: 4px 0 10px; font-size: 13px; }
+  .ctrlbtn { cursor: pointer; user-select: none; color: var(--blue); font-weight: 600; }
+  .ctrlbtn:hover { color: #9cc4ff; }
   .pbody { margin-top: 6px; }
   table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
   th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
@@ -108,7 +109,7 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-// ---- 三个图表折叠面板:点击任意一个,三个同时展开/收起 ----
+// ---- 图表折叠面板:单个展开图标统一控制三个视图 ----
 const PANELS = [["p1", "cOi"], ["p2", "c1"], ["p3", "c4"]];
 
 function applyPanels(open) {
@@ -116,14 +117,16 @@ function applyPanels(open) {
     const el = document.getElementById(pid);
     if (!el) return;
     const body = el.querySelector(".pbody");
-    const caret = el.querySelector(".caret");
     if (body) body.style.display = open ? "" : "none";
-    if (caret) caret.textContent = open ? "▾" : "▸";
     if (open) {
       const c = charts[cid];
       if (c) c.resize();
     }
   });
+  const icon = document.getElementById("ctrlIcon");
+  if (icon) icon.textContent = open ? "▾" : "▸";
+  const btn = icon && icon.parentElement;
+  if (btn) btn.childNodes[btn.childNodes.length - 1].textContent = open ? " 收起全部图表" : " 展开全部图表";
   try { localStorage.setItem("panelsOpen", open ? "1" : "0"); } catch (e) {}
 }
 
@@ -170,10 +173,11 @@ function render() {
       <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
       <div class="extra">PCR ${m.put_call_oi_ratio !== null ? m.put_call_oi_ratio : "—"} · DTE ${m.dte_days}</div></div>
   </div>
+  <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels()"><span id="ctrlIcon">▸</span> 展开全部图表</span></div>
   <div class="grid">
-    <div class="panel full fold" id="p1"><h2 onclick="togglePanels()">GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span><span class="caret">▸</span></h2><div class="pbody"><canvas id="cOi"></canvas></div></div>
-    <div class="panel fold" id="p2"><h2 onclick="togglePanels()">持仓量 OI 分布(绿=Call,红=Put)<span class="caret">▸</span></h2><div class="pbody"><canvas id="c1"></canvas></div></div>
-    <div class="panel fold" id="p3"><h2 onclick="togglePanels()">隐含波动率 IV 微笑(Call/Put)<span class="caret">▸</span></h2><div class="pbody"><canvas id="c4"></canvas></div></div>
+    <div class="panel full fold" id="p1"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><div class="pbody"><canvas id="cOi"></canvas></div></div>
+    <div class="panel fold" id="p2"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><div class="pbody"><canvas id="c1"></canvas></div></div>
+    <div class="panel fold" id="p3"><h2>隐含波动率 IV 微笑(Call/Put)</h2><div class="pbody"><canvas id="c4"></canvas></div></div>
   </div>
   <table>
     <thead><tr><th>行权价</th><th class="cgrn">Call γ</th><th class="cred">Put γ</th><th class="cgrn">Call IV</th><th class="cred">Put IV</th>
