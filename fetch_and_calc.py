@@ -406,7 +406,8 @@ def fetch():
             },
             "strikes": strike_rows,
             "notes": [
-                "GEX 口径(gexbot classic):每档 GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数,Call 记正、Put 记负;量取 Volume(主口径)或 OI(每日盘前更新)",
+                "GEX 口径(gexbot classic):每档 GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数,Call 记正、Put 记负",
+                "Vol 口径 = 交易所当日累计成交量(交易日口径:夜盘计入下一交易日,每个交易日初清零);OI 口径每日盘前更新一次",
                 "Zero Gamma(Gamma Flip)= GEX by Volume 样条的过零点,取位于 Major Negative 与 Major Positive 之间的那个;OI 口径另有 zero_gamma_oi",
                 "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
                 "只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
