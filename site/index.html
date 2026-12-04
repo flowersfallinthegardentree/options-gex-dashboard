@@ -131,8 +131,7 @@ function applyPanels(open) {
 
 function togglePanels() {
   const first = document.getElementById("p1");
-  const body = first && first.querySelector(".pbody");
-  const open = body && body.style.display !== "none";
+  const open = first && first.style.display !== "none";
   applyPanels(!open);
 }
 
