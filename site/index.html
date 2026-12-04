@@ -100,38 +100,6 @@ function destroyAll() {
 
 function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), cfg); }
 
-// ---- 白色十字虚线光标(鼠标跟随)+ tooltip 数据信息 ----
-const crosshair = {
-  id: "crosshair",
-  beforeEvent(chart, args) {
-    const ev = args.event;
-    if (ev && ev.type === "mousemove") {
-      chart._ch = { x: ev.x, y: ev.y };
-      chart.update("none");
-    } else if (ev && ev.type === "mouseout") {
-      chart._ch = null;
-      chart.update("none");
-    }
-  },
-  afterDatasetsDraw(chart) {
-    const p = chart._ch;
-    if (!p) return;
-    const { ctx, chartArea } = chart;
-    ctx.save();
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
-    ctx.setLineDash([4, 4]);
-    ctx.lineWidth = 1;
-    if (p.x >= chartArea.left && p.x <= chartArea.right) {
-      ctx.beginPath(); ctx.moveTo(p.x, chartArea.top); ctx.lineTo(p.x, chartArea.bottom); ctx.stroke();
-    }
-    if (p.y >= chartArea.top && p.y <= chartArea.bottom) {
-      ctx.beginPath(); ctx.moveTo(chartArea.left, p.y); ctx.lineTo(chartArea.right, p.y); ctx.stroke();
-    }
-    ctx.restore();
-  },
-};
-if (!Chart.registry.plugins.get("crosshair")) Chart.register(crosshair);
-
 const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
