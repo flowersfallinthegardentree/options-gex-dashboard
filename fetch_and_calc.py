@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
+from scipy.interpolate import CubicSpline
 from tqsdk import TqApi, TqAuth
 
 ROOT = Path(__file__).resolve().parent
@@ -30,6 +31,8 @@ PRODUCT = os.environ.get("PRODUCT", "v")
 EXCHANGE = os.environ.get("EXCHANGE", "DCE").upper()
 RISK_FREE = float(os.environ.get("RISK_FREE", "0.02"))
 QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", "40"))
+# GEX 截断比例(官方:只纳入现价一定百分比内的行权价,比例随标的而异)
+GEX_BAND = float(os.environ.get("GEX_BAND", "0.10"))
 USER = os.environ.get("TQSDK_USER", "")
 PASS = os.environ.get("TQSDK_PASS", "")
 WALL_SIZE = 3
@@ -180,8 +183,9 @@ def fetch():
             last = num(q["last_price"]) or None
             settle = num(q["settlement"]) or num(q["pre_settlement"]) or None
             price = mid if mid is not None else (last or settle)
-            rows.append({"K": K, "cp": cp, "oi": oi, "bid": bid, "ask": ask,
-                         "last": last, "settle": settle, "price": price})
+            rows.append({"K": K, "cp": cp, "oi": oi, "vol": num(q["volume"]),
+                         "bid": bid, "ask": ask, "last": last, "settle": settle,
+                         "price": price})
 
         if not rows:
             raise RuntimeError("未取到任何期权行情")
@@ -210,7 +214,7 @@ def fetch():
         atm = min(rows, key=lambda r: abs(r["K"] - S))
         atm_iv = atm["iv"]
 
-        # 5) 美式 Gamma 与 GEX(做市商视角:卖 Call → 负 Gamma,卖 Put → 正 Gamma)
+        # 5) 美式 Gamma(同一 LR 树 + 中心差分)
         iv_all = np.array([r["iv"] for r in rows])
         gamma_arr = american_gamma_vec(F, K, T, RISK_FREE, iv_all, CP)
         for i, r in enumerate(rows):
@@ -218,58 +222,91 @@ def fetch():
             if not math.isfinite(g) or g < 0:
                 g = 0.0
             r["gamma"] = g
-            r["gex"] = r["oi"] * g * mult * (-1.0 if r["cp"] > 0 else 1.0)
 
-        # 6) 按行权价聚合
+        # 6) 官方 GEX 柱(SpotGamma 口径):
+        #    bar(K) = [Σ_call(γ×量) − Σ_put(γ×量)] × spot² × 乘数   (Put 记负)
+        #    "量" 分别取 OI(持仓口径)与 Volume(成交量口径)
+        F2M = S * S * mult
         by_strike = {}
         for r in rows:
             k = by_strike.setdefault(r["K"], {"call_oi": 0.0, "put_oi": 0.0,
+                                              "call_vol": 0.0, "put_vol": 0.0,
                                               "call_g": 0.0, "put_g": 0.0,
                                               "call_iv": None, "put_iv": None,
                                               "call_fb": 0, "put_fb": 0})
             if r["cp"] > 0:
-                k["call_oi"] = r["oi"]; k["call_g"] = r["gamma"]
-                k["call_iv"] = r["iv"]; k["call_fb"] = 1 if r["iv_fallback"] else 0
+                k["call_oi"] = r["oi"]; k["call_vol"] = r["vol"]
+                k["call_g"] = r["gamma"]; k["call_iv"] = r["iv"]
+                k["call_fb"] = 1 if r["iv_fallback"] else 0
             else:
-                k["put_oi"] = r["oi"]; k["put_g"] = r["gamma"]
-                k["put_iv"] = r["iv"]; k["put_fb"] = 1 if r["iv_fallback"] else 0
+                k["put_oi"] = r["oi"]; k["put_vol"] = r["vol"]
+                k["put_g"] = r["gamma"]; k["put_iv"] = r["iv"]
+                k["put_fb"] = 1 if r["iv_fallback"] else 0
 
         strikes = sorted(by_strike)
         strike_rows = []
-        for K in strikes:
-            k = by_strike[K]
-            net_gex = k["put_oi"] * k["put_g"] * mult - k["call_oi"] * k["call_g"] * mult
+        for K_ in strikes:
+            k = by_strike[K_]
+            gex_oi = (k["call_g"] * k["call_oi"] - k["put_g"] * k["put_oi"]) * F2M
+            gex_vol = (k["call_g"] * k["call_vol"] - k["put_g"] * k["put_vol"]) * F2M
             strike_rows.append({
-                "strike": K,
+                "strike": K_,
                 "call_oi": int(k["call_oi"]), "put_oi": int(k["put_oi"]),
+                "call_volume": int(k["call_vol"]), "put_volume": int(k["put_vol"]),
                 "call_iv": round(k["call_iv"] or 0, 4), "put_iv": round(k["put_iv"] or 0, 4),
                 "call_iv_fallback": bool(k["call_fb"]), "put_iv_fallback": bool(k["put_fb"]),
                 "call_gamma": round(k["call_g"], 8), "put_gamma": round(k["put_g"], 8),
-                "net_gex": round(net_gex, 6),
-                "gex_per_1pct": round(net_gex * S * 0.01, 6),
+                "gex_oi": round(gex_oi, 4),
+                "gex_vol": round(gex_vol, 4),
+                "gex_oi_per_1pct": round(gex_oi * 0.01, 4),
+                "gex_vol_per_1pct": round(gex_vol * 0.01, 4),
             })
 
-        net_gex_point = sum(r["net_gex"] for r in strike_rows)
-        net_gex_1pct = net_gex_point * S * 0.01
-
-        # 7) Gamma Flip:累计 GEX 过零,取离现价最近的交叉
-        cum, prev_k, prev_cum = 0.0, None, None
-        crossings = []
+        # 7) 截断:只纳入现价 ±GEX_BAND 内的行权价(截断比例随标的而异,可配置)
+        band_lo, band_hi = S * (1.0 - GEX_BAND), S * (1.0 + GEX_BAND)
         for r in strike_rows:
-            cum += r["net_gex"]
-            if prev_cum is not None and prev_cum * cum < 0:
-                w1, w2 = abs(cum), abs(prev_cum)
-                crossings.append((prev_k * w1 + r["strike"] * w2) / (w1 + w2))
-            prev_k, prev_cum = r["strike"], cum
-        gamma_flip = min(crossings, key=lambda x: abs(x - S)) if crossings else None
+            r["in_band"] = band_lo <= r["strike"] <= band_hi
+        band_rows = [r for r in strike_rows if r["in_band"]]
 
-        # 8) Walls
-        call_wall = [{"strike": r["strike"], "oi": r["call_oi"], "gex_per_1pct": r["gex_per_1pct"]}
-                     for r in sorted(strike_rows, key=lambda r: -r["call_oi"])[:WALL_SIZE]]
-        put_wall = [{"strike": r["strike"], "oi": r["put_oi"], "gex_per_1pct": r["gex_per_1pct"]}
-                    for r in sorted(strike_rows, key=lambda r: -r["put_oi"])[:WALL_SIZE]]
+        # 8) 沿 GEX 柱拟合样条(OI 口径)
+        #    Call Wall = 样条最高点(正伽马主峰,主要阻力/减速带)
+        #    Put Wall  = 样条最低点(负伽马主谷,加速触发器/支撑边界)——两墙独立计算
+        #    Gamma Flip = 样条过零点(离现价最近)
+        xs = [r["strike"] for r in band_rows]
+        ys = [r["gex_oi"] for r in band_rows]
+        call_wall = put_wall = None
+        gamma_flip = None
+        if len(xs) >= 2 and any(v != 0 for v in ys):
+            cs = CubicSpline(xs, ys) if len(xs) >= 4 else None
+            grid = np.arange(xs[0], xs[-1] + 0.25, 0.5)
+            ygrid = cs(grid) if cs is not None else np.interp(grid, xs, ys)
+            if float(ygrid.max()) > 0:
+                i = int(np.argmax(ygrid))
+                call_wall = {"strike": round(float(grid[i]), 2),
+                             "gex_oi": round(float(ygrid[i]), 2),
+                             "gex_oi_per_1pct": round(float(ygrid[i]) * 0.01, 2)}
+            if float(ygrid.min()) < 0:
+                i = int(np.argmin(ygrid))
+                put_wall = {"strike": round(float(grid[i]), 2),
+                            "gex_oi": round(float(ygrid[i]), 2),
+                            "gex_oi_per_1pct": round(float(ygrid[i]) * 0.01, 2)}
+            crossings = []
+            for i in range(len(grid) - 1):
+                if ygrid[i] * ygrid[i + 1] < 0:
+                    w1, w2 = abs(ygrid[i + 1]), abs(ygrid[i])
+                    crossings.append(float((grid[i] * w1 + grid[i + 1] * w2) / (w1 + w2)))
+            if crossings:
+                gamma_flip = min(crossings, key=lambda x: abs(x - S))
+
+        net_gex_oi = sum(r["gex_oi"] for r in band_rows)
+        net_gex_vol = sum(r["gex_vol"] for r in band_rows)
         total_call_oi = sum(r["call_oi"] for r in strike_rows)
         total_put_oi = sum(r["put_oi"] for r in strike_rows)
+        # OI 堆积前三(信息参考,官方墙以样条峰/谷为准)
+        top_call_oi = [{"strike": r["strike"], "oi": r["call_oi"]}
+                       for r in sorted(strike_rows, key=lambda r: -r["call_oi"])[:WALL_SIZE]]
+        top_put_oi = [{"strike": r["strike"], "oi": r["put_oi"]}
+                      for r in sorted(strike_rows, key=lambda r: -r["put_oi"])[:WALL_SIZE]]
 
         payload = {
             "generated_at": now.isoformat(timespec="seconds"),
@@ -287,13 +324,17 @@ def fetch():
                 "expire_rest_days": expire_rest,
             },
             "metrics": {
-                "net_gex_per_point": round(net_gex_point, 4),
-                "net_gex_per_1pct": round(net_gex_1pct, 4),
-                "gex_sign": "positive" if net_gex_point > 0 else "negative",
+                "net_gex_oi": round(net_gex_oi, 2),
+                "net_gex_oi_per_1pct": round(net_gex_oi * 0.01, 2),
+                "net_gex_vol": round(net_gex_vol, 2),
+                "net_gex_vol_per_1pct": round(net_gex_vol * 0.01, 2),
+                "gex_sign": "positive" if net_gex_oi > 0 else "negative",
                 "gamma_flip": round(gamma_flip, 2) if gamma_flip is not None else None,
                 "gamma_flip_distance_pct": round((gamma_flip - S) / S * 100, 2) if gamma_flip else None,
                 "call_wall": call_wall,
                 "put_wall": put_wall,
+                "top_call_oi": top_call_oi,
+                "top_put_oi": top_put_oi,
                 "total_call_oi": int(total_call_oi),
                 "total_put_oi": int(total_put_oi),
                 "put_call_oi_ratio": round(total_put_oi / total_call_oi, 3) if total_call_oi else None,
@@ -301,12 +342,15 @@ def fetch():
                 "dte_days": max(round(T * 365), 0),
                 "risk_free": RISK_FREE,
                 "multiplier": mult,
+                "gex_band_pct": GEX_BAND,
+                "band": {"lower": round(band_lo, 1), "upper": round(band_hi, 1)},
             },
             "strikes": strike_rows,
             "notes": [
-                "做市商视角假设:市场 Call OI 视为做市商净卖 Call(负 Gamma),Put OI 视为净卖 Put(正 Gamma)",
+                "GEX 官方口径(SpotGamma):每档 GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数,Call 记正、Put 记负;量取 OI(持仓口径)或 Volume(成交量口径)",
+                "沿 GEX 柱拟合样条:Call Wall = 样条最高点(正伽马主峰,主要阻力/减速带),Put Wall = 样条最低点(负伽马主谷,加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者",
+                "Gamma Flip = 样条过零点(0 GEX 位);只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
                 "IV 由买一/卖一中价经美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
-                "Gamma Flip = 累计 GEX 过零的价位;正 GEX 抑制波动,负 GEX 放大波动",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
         }
@@ -316,18 +360,19 @@ def fetch():
 
 
 def append_history(payload):
+    m = payload["metrics"]
     rec = {
         "time": payload["generated_at"],
         "symbol": payload["underlying"]["code"],
         "price": payload["underlying"]["price"],
-        "net_gex_per_1pct": payload["metrics"]["net_gex_per_1pct"],
-        "net_gex_per_point": payload["metrics"]["net_gex_per_point"],
-        "gamma_flip": payload["metrics"]["gamma_flip"],
-        "call_wall_top": payload["metrics"]["call_wall"][0]["strike"] if payload["metrics"]["call_wall"] else None,
-        "put_wall_top": payload["metrics"]["put_wall"][0]["strike"] if payload["metrics"]["put_wall"] else None,
-        "total_call_oi": payload["metrics"]["total_call_oi"],
-        "total_put_oi": payload["metrics"]["total_put_oi"],
-        "atm_iv": payload["metrics"]["atm_iv"],
+        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
+        "net_gex_vol_per_1pct": m["net_gex_vol_per_1pct"],
+        "gamma_flip": m["gamma_flip"],
+        "call_wall": m["call_wall"]["strike"] if m["call_wall"] else None,
+        "put_wall": m["put_wall"]["strike"] if m["put_wall"] else None,
+        "total_call_oi": m["total_call_oi"],
+        "total_put_oi": m["total_put_oi"],
+        "atm_iv": m["atm_iv"],
     }
     DATA.mkdir(exist_ok=True)
     # 去重:与上一行数据完全一致(如节假日闭市)则跳过
@@ -338,8 +383,8 @@ def append_history(payload):
             if lines:
                 last = json.loads(lines[-1])
                 same = all(last.get(k) == rec[k] for k in
-                           ("symbol", "price", "net_gex_per_1pct", "gamma_flip",
-                            "call_wall_top", "put_wall_top", "total_call_oi", "total_put_oi"))
+                           ("symbol", "price", "net_gex_oi_per_1pct", "gamma_flip",
+                            "call_wall", "put_wall", "total_call_oi", "total_put_oi"))
                 if same:
                     print("history: 与上一条一致,跳过追加")
                     return
@@ -361,11 +406,12 @@ def main():
     print(json.dumps({
         "underlying": payload["underlying"]["code"],
         "price": payload["underlying"]["price"],
-        "net_gex_per_point": m["net_gex_per_point"],
-        "net_gex_per_1pct": m["net_gex_per_1pct"],
+        "net_gex_oi": m["net_gex_oi"],
+        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
+        "net_gex_vol_per_1pct": m["net_gex_vol_per_1pct"],
         "gamma_flip": m["gamma_flip"],
-        "call_wall": [w["strike"] for w in m["call_wall"]],
-        "put_wall": [w["strike"] for w in m["put_wall"]],
+        "call_wall": m["call_wall"],
+        "put_wall": m["put_wall"],
         "pcr": m["put_call_oi_ratio"],
         "atm_iv": m["atm_iv"],
     }, ensure_ascii=False, indent=1))
