@@ -139,6 +139,44 @@ def american_gamma_vec(F, K, T, r, sigma, cp, N=AM_N_G, h_rel=0.005):
     return (p_hi - 2.0 * p0 + p_lo) / (h * h)
 
 
+def spline_levels(xs, ys):
+    """gexbot classic 口径:沿 GEX 柱拟合样条 →
+    Major Positive(样条最高点)/ Major Negative(样条最低点)/ Zero Gamma(过零点)
+    Zero Gamma 取位于两墙之间的过零点;两墙各自独立取正/负池最大幅度。
+    返回 (mpos, mneg, zero_gamma),无对应池时为 None"""
+    if len(xs) < 2 or max(abs(v) for v in ys) <= 0:
+        return None, None, None
+    cs = CubicSpline(xs, ys) if len(xs) >= 4 else None
+    grid = np.arange(xs[0], xs[-1] + 0.25, 0.5)
+    yg = cs(grid) if cs is not None else np.interp(grid, xs, ys)
+    mpos = mneg = None
+    if float(yg.max()) > 0:
+        mpos = float(grid[int(np.argmax(yg))])
+    if float(yg.min()) < 0:
+        mneg = float(grid[int(np.argmin(yg))])
+    crossings = []
+    for i in range(len(grid) - 1):
+        if yg[i] * yg[i + 1] < 0:
+            w1, w2 = abs(yg[i + 1]), abs(yg[i])
+            crossings.append(float((grid[i] * w1 + grid[i + 1] * w2) / (w1 + w2)))
+    zg = None
+    if crossings:
+        if mpos is not None and mneg is not None:
+            lo, hi = min(mpos, mneg), max(mpos, mneg)
+            between = [c for c in crossings if lo < c < hi]
+            if between:  # 官方:Zero Gamma 位于 Major Negative 与 Major Positive 之间
+                zg = min(between, key=lambda x: abs(x - 0.5 * (lo + hi)))
+        if zg is None:  # 兜底:取带内离中心最近的过零点
+            zg = min(crossings, key=lambda x: abs(x - 0.5 * (xs[0] + xs[-1])))
+    return mpos, mneg, zg
+
+
+def spline_val(xs, ys, x):
+    """样条在 x 处的值(墙的幅度)"""
+    cs = CubicSpline(xs, ys) if len(xs) >= 4 else None
+    return float(cs(x)) if cs is not None else float(np.interp(x, xs, ys))
+
+
 # ---------------- 主流程 ----------------
 def fetch():
     if not USER or not PASS:
@@ -268,40 +306,34 @@ def fetch():
             r["in_band"] = band_lo <= r["strike"] <= band_hi
         band_rows = [r for r in strike_rows if r["in_band"]]
 
-        # 8) 沿 GEX 柱拟合样条(OI 口径)
-        #    Call Wall = 样条最高点(正伽马主峰,主要阻力/减速带)
-        #    Put Wall  = 样条最低点(负伽马主谷,加速触发器/支撑边界)——两墙独立计算
-        #    Gamma Flip = 样条过零点(离现价最近)
+        # 8) 沿 GEX 柱拟合样条(gexbot classic 口径)
+        #    主口径 = Volume:Zero Gamma(两墙之间的过零点)、Major Positive(Call Wall)、
+        #    Major Negative(Put Wall);OI 口径为侧栏指标。两墙独立计算。
         xs = [r["strike"] for r in band_rows]
-        ys = [r["gex_oi"] for r in band_rows]
-        call_wall = put_wall = None
-        gamma_flip = None
-        if len(xs) >= 2 and any(v != 0 for v in ys):
-            cs = CubicSpline(xs, ys) if len(xs) >= 4 else None
-            grid = np.arange(xs[0], xs[-1] + 0.25, 0.5)
-            ygrid = cs(grid) if cs is not None else np.interp(grid, xs, ys)
-            if float(ygrid.max()) > 0:
-                i = int(np.argmax(ygrid))
-                call_wall = {"strike": round(float(grid[i]), 2),
-                             "gex_oi": round(float(ygrid[i]), 2),
-                             "gex_oi_per_1pct": round(float(ygrid[i]) * 0.01, 2)}
-            if float(ygrid.min()) < 0:
-                i = int(np.argmin(ygrid))
-                put_wall = {"strike": round(float(grid[i]), 2),
-                            "gex_oi": round(float(ygrid[i]), 2),
-                            "gex_oi_per_1pct": round(float(ygrid[i]) * 0.01, 2)}
-            crossings = []
-            for i in range(len(grid) - 1):
-                if ygrid[i] * ygrid[i + 1] < 0:
-                    w1, w2 = abs(ygrid[i + 1]), abs(ygrid[i])
-                    crossings.append(float((grid[i] * w1 + grid[i + 1] * w2) / (w1 + w2)))
-            if crossings:
-                gamma_flip = min(crossings, key=lambda x: abs(x - S))
+        ys_vol = [r["gex_vol"] for r in band_rows]
+        ys_oi = [r["gex_oi"] for r in band_rows]
+
+        mpos_vol, mneg_vol, zero_gamma = spline_levels(xs, ys_vol)
+        mpos_oi, mneg_oi, zero_gamma_oi = spline_levels(xs, ys_oi)
+
+        def wall(pkg, strike, ys, key):
+            if strike is None:
+                return None
+            v = spline_val(xs, ys, strike)
+            return {"strike": round(strike, 2), key: round(v, 2),
+                    key + "_per_1pct": round(v * 0.01, 2)}
+
+        call_wall = wall("mpos", mpos_vol, ys_vol, "gex_vol")       # Major Call(Vol)
+        put_wall = wall("mneg", mneg_vol, ys_vol, "gex_vol")        # Major Put(Vol)
+        call_wall_oi = wall("mpos", mpos_oi, ys_oi, "gex_oi")       # Major Call(OI)
+        put_wall_oi = wall("mneg", mneg_oi, ys_oi, "gex_oi")        # Major Put(OI)
 
         net_gex_oi = sum(r["gex_oi"] for r in band_rows)
         net_gex_vol = sum(r["gex_vol"] for r in band_rows)
         total_call_oi = sum(r["call_oi"] for r in strike_rows)
         total_put_oi = sum(r["put_oi"] for r in strike_rows)
+        total_call_vol = sum(r["call_volume"] for r in strike_rows)
+        total_put_vol = sum(r["put_volume"] for r in strike_rows)
         # OI 堆积前三(信息参考,官方墙以样条峰/谷为准)
         top_call_oi = [{"strike": r["strike"], "oi": r["call_oi"]}
                        for r in sorted(strike_rows, key=lambda r: -r["call_oi"])[:WALL_SIZE]]
@@ -324,13 +356,21 @@ def fetch():
                 "expire_rest_days": expire_rest,
             },
             "metrics": {
-                "net_gex_oi": round(net_gex_oi, 2),
-                "net_gex_oi_per_1pct": round(net_gex_oi * 0.01, 2),
+                # gexbot classic 字段名
+                "zero_gamma": round(zero_gamma, 2) if zero_gamma is not None else None,   # 由 GEX by Volume 样条
+                "zero_gamma_oi": round(zero_gamma_oi, 2) if zero_gamma_oi is not None else None,
+                "mpos_vol": call_wall,
+                "mneg_vol": put_wall,
+                "mpos_oi": call_wall_oi,
+                "mneg_oi": put_wall_oi,
                 "net_gex_vol": round(net_gex_vol, 2),
                 "net_gex_vol_per_1pct": round(net_gex_vol * 0.01, 2),
-                "gex_sign": "positive" if net_gex_oi > 0 else "negative",
-                "gamma_flip": round(gamma_flip, 2) if gamma_flip is not None else None,
-                "gamma_flip_distance_pct": round((gamma_flip - S) / S * 100, 2) if gamma_flip else None,
+                "net_gex_oi": round(net_gex_oi, 2),
+                "net_gex_oi_per_1pct": round(net_gex_oi * 0.01, 2),
+                "gex_sign": "positive" if net_gex_vol > 0 else "negative",
+                # 兼容旧字段(别名)
+                "gamma_flip": round(zero_gamma, 2) if zero_gamma is not None else None,
+                "gamma_flip_distance_pct": round((zero_gamma - S) / S * 100, 2) if zero_gamma else None,
                 "call_wall": call_wall,
                 "put_wall": put_wall,
                 "top_call_oi": top_call_oi,
@@ -338,6 +378,7 @@ def fetch():
                 "total_call_oi": int(total_call_oi),
                 "total_put_oi": int(total_put_oi),
                 "put_call_oi_ratio": round(total_put_oi / total_call_oi, 3) if total_call_oi else None,
+                "put_call_vol_ratio": round(total_put_vol / total_call_vol, 3) if total_call_vol else None,
                 "atm_iv": round(atm_iv, 4),
                 "dte_days": max(round(T * 365), 0),
                 "risk_free": RISK_FREE,
@@ -347,9 +388,10 @@ def fetch():
             },
             "strikes": strike_rows,
             "notes": [
-                "GEX 官方口径(SpotGamma):每档 GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数,Call 记正、Put 记负;量取 OI(持仓口径)或 Volume(成交量口径)",
-                "沿 GEX 柱拟合样条:Call Wall = 样条最高点(正伽马主峰,主要阻力/减速带),Put Wall = 样条最低点(负伽马主谷,加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者",
-                "Gamma Flip = 样条过零点(0 GEX 位);只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
+                "GEX 口径(gexbot classic):每档 GEX = [Σ(Call γ×量) − Σ(Put γ×量)] × spot² × 乘数,Call 记正、Put 记负;量取 Volume(主口径)或 OI(每日盘前更新)",
+                "Zero Gamma(Gamma Flip)= GEX by Volume 样条的过零点,取位于 Major Negative 与 Major Positive 之间的那个;OI 口径另有 zero_gamma_oi",
+                "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
+                "只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
                 "IV 由买一/卖一中价经美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
@@ -365,11 +407,13 @@ def append_history(payload):
         "time": payload["generated_at"],
         "symbol": payload["underlying"]["code"],
         "price": payload["underlying"]["price"],
-        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
         "net_gex_vol_per_1pct": m["net_gex_vol_per_1pct"],
-        "gamma_flip": m["gamma_flip"],
-        "call_wall": m["call_wall"]["strike"] if m["call_wall"] else None,
-        "put_wall": m["put_wall"]["strike"] if m["put_wall"] else None,
+        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
+        "zero_gamma": m["zero_gamma"],
+        "mpos_vol": m["mpos_vol"]["strike"] if m["mpos_vol"] else None,
+        "mneg_vol": m["mneg_vol"]["strike"] if m["mneg_vol"] else None,
+        "mpos_oi": m["mpos_oi"]["strike"] if m["mpos_oi"] else None,
+        "mneg_oi": m["mneg_oi"]["strike"] if m["mneg_oi"] else None,
         "total_call_oi": m["total_call_oi"],
         "total_put_oi": m["total_put_oi"],
         "atm_iv": m["atm_iv"],
@@ -383,8 +427,8 @@ def append_history(payload):
             if lines:
                 last = json.loads(lines[-1])
                 same = all(last.get(k) == rec[k] for k in
-                           ("symbol", "price", "net_gex_oi_per_1pct", "gamma_flip",
-                            "call_wall", "put_wall", "total_call_oi", "total_put_oi"))
+                           ("symbol", "price", "net_gex_vol_per_1pct", "zero_gamma",
+                            "mpos_vol", "mneg_vol", "mpos_oi", "mneg_oi"))
                 if same:
                     print("history: 与上一条一致,跳过追加")
                     return
@@ -406,13 +450,16 @@ def main():
     print(json.dumps({
         "underlying": payload["underlying"]["code"],
         "price": payload["underlying"]["price"],
-        "net_gex_oi": m["net_gex_oi"],
-        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
+        "zero_gamma": m["zero_gamma"],
+        "zero_gamma_oi": m["zero_gamma_oi"],
+        "mpos_vol": m["mpos_vol"],
+        "mneg_vol": m["mneg_vol"],
+        "mpos_oi": m["mpos_oi"],
+        "mneg_oi": m["mneg_oi"],
         "net_gex_vol_per_1pct": m["net_gex_vol_per_1pct"],
-        "gamma_flip": m["gamma_flip"],
-        "call_wall": m["call_wall"],
-        "put_wall": m["put_wall"],
-        "pcr": m["put_call_oi_ratio"],
+        "net_gex_oi_per_1pct": m["net_gex_oi_per_1pct"],
+        "pcr_oi": m["put_call_oi_ratio"],
+        "pcr_vol": m["put_call_vol_ratio"],
         "atm_iv": m["atm_iv"],
     }, ensure_ascii=False, indent=1))
     print(f"written -> {out}")
