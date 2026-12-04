@@ -160,14 +160,14 @@ function render() {
       <div class="value">${signed(mo.net_gex_oi_per_1pct, 0)}</div>
       <div class="extra">截断 ±${(mo.gex_band_pct * 100).toFixed(0)}% · 乘数 ${mo.multiplier}</div></div>
     <div class="kpi"><div class="label">Zero Gamma(Vol)</div>
-      <div class="value amber">${m.zero_gamma !== null ? fmt(m.zero_gamma, 0) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.zero_gamma_oi !== null ? fmt(mo.zero_gamma_oi, 0) : "—"} · 距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
+      <div class="value amber">${m.zero_gamma !== null ? fmt(m.zero_gamma, 1) : "—"}</div>
+      <div class="extra">OI 口径 ${mo.zero_gamma_oi !== null ? fmt(mo.zero_gamma_oi, 1) : "—"} · 距现价 ${m.gamma_flip_distance_pct !== null ? signed(m.gamma_flip_distance_pct, 2) + "%" : "—"}</div></div>
     <div class="kpi"><div class="label">Call Wall(Vol)</div>
-      <div class="value" style="color:${GREEN}">${m.mpos_vol ? fmt(m.mpos_vol.strike, 0) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.mpos_oi ? fmt(mo.mpos_oi.strike, 0) : "—"} · OI 顶 ${oiTop(mo.top_call_oi)}</div></div>
+      <div class="value" style="color:${GREEN}">${m.mpos_vol ? fmt(m.mpos_vol.strike, 1) : "—"}</div>
+      <div class="extra">OI 口径 ${mo.mpos_oi ? fmt(mo.mpos_oi.strike, 1) : "—"} · OI 顶 ${oiTop(mo.top_call_oi)}</div></div>
     <div class="kpi"><div class="label">Put Wall(Vol)</div>
-      <div class="value" style="color:${RED}">${m.mneg_vol ? fmt(m.mneg_vol.strike, 0) : "—"}</div>
-      <div class="extra">OI 口径 ${mo.mneg_oi ? fmt(mo.mneg_oi.strike, 0) : "—"} · OI 顶 ${oiTop(mo.top_put_oi)}</div></div>
+      <div class="value" style="color:${RED}">${m.mneg_vol ? fmt(m.mneg_vol.strike, 1) : "—"}</div>
+      <div class="extra">OI 口径 ${mo.mneg_oi ? fmt(mo.mneg_oi.strike, 1) : "—"} · OI 顶 ${oiTop(mo.top_put_oi)}</div></div>
     <div class="kpi"><div class="label">ATM IV</div>
       <div class="value">${(m.atm_iv * 100).toFixed(1)}%</div>
       <div class="extra">PCR OI ${mo.put_call_oi_ratio !== null ? mo.put_call_oi_ratio : "—"} · PCR Vol ${m.put_call_vol_ratio !== null ? m.put_call_vol_ratio : "—"} · DTE ${m.dte_days}</div></div>
@@ -205,7 +205,7 @@ function render() {
 
   // ---- GEX 柱:Vol 口径 ----
   const yMax = Math.max(...barVol.map(Math.abs), 1) * 1.15;
-  const spotLine = (y) => ({ type: "line", label: "现价(实时)", data: [{ x: spot, y: -y }, { x: spot, y: y }],
+  const spotLine = (y) => ({ type: "line", label: "现价(实时)", data: [{ x: spot, y: 0 }, { x: spot, y: y }],
     borderColor: "#ffffff", borderDash: [4, 4], borderWidth: 1, pointRadius: 0 });
   mkChart("cVol", { type: "bar", data: { labels: lbVol,
     datasets: [
@@ -297,7 +297,7 @@ function updateLiveUI() {
       ds.data = [{ x: state.livePx, y: state.cumAt(state.livePx) }];
     } else {
       const y = Math.max(...ds.data.map(p => Math.abs(p.y)), 1);
-      ds.data = [{ x: state.livePx, y: -y }, { x: state.livePx, y: y }];
+      ds.data = [{ x: state.livePx, y: 0 }, { x: state.livePx, y: y }];
     }
     c.update("none");
   });
