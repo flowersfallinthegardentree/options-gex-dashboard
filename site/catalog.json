@@ -1,0 +1,94 @@
+{
+ "symbols": [
+  {
+   "id": "v",
+   "label": "PVC 聚氯乙烯",
+   "kind": "futures",
+   "code": "v2701"
+  },
+  {
+   "id": "m",
+   "label": "豆粕",
+   "kind": "futures",
+   "code": "m2701"
+  },
+  {
+   "id": "c",
+   "label": "玉米",
+   "kind": "futures",
+   "code": "c2703"
+  },
+  {
+   "id": "SR",
+   "label": "白糖",
+   "kind": "futures",
+   "code": "SR701"
+  },
+  {
+   "id": "MA",
+   "label": "甲醇",
+   "kind": "futures",
+   "code": "MA701"
+  },
+  {
+   "id": "TA",
+   "label": "PTA",
+   "kind": "futures",
+   "code": "TA701"
+  },
+  {
+   "id": "SA",
+   "label": "纯碱",
+   "kind": "futures",
+   "code": "SA701"
+  },
+  {
+   "id": "RM",
+   "label": "菜粕",
+   "kind": "futures",
+   "code": "RM703"
+  },
+  {
+   "id": "rb",
+   "label": "螺纹钢",
+   "kind": "futures",
+   "code": "rb2705"
+  },
+  {
+   "id": "i",
+   "label": "铁矿石",
+   "kind": "futures",
+   "code": "i2705"
+  },
+  {
+   "id": "p",
+   "label": "棕榈油",
+   "kind": "futures",
+   "code": "p2705"
+  },
+  {
+   "id": "jd",
+   "label": "鸡蛋",
+   "kind": "futures",
+   "code": "jd2701"
+  },
+  {
+   "id": "IO",
+   "label": "沪深300股指",
+   "kind": "index",
+   "code": "IO2612"
+  },
+  {
+   "id": "HO",
+   "label": "上证50股指",
+   "kind": "index",
+   "code": "HO2612"
+  },
+  {
+   "id": "MO",
+   "label": "中证1000股指",
+   "kind": "index",
+   "code": "MO2612"
+  }
+ ]
+}
