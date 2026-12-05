@@ -227,7 +227,7 @@ function render() {
   ${state.groups.length < MAX_GROUPS ? '<div class="ctrl"><span class="addbtn" onclick="addGroup()">＋ 添加分析标的</span></div>' : ""}
   <div class="foot">
     ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
-    OI 快照 ${o.generated_at}(北京时间) · 期权链 ${u.option_month || u.month}(最近到期,自动滚动) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
+    OI 快照 ${o.generated_at}(北京时间) · 期权链 ${u.month}(主力月份) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
   </div>`;
 
   document.getElementById("tsOi").textContent = o.generated_at;
