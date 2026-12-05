@@ -20,6 +20,7 @@ PVC 期权 Gamma / GEX 分析(TQSDK v3)
 import json
 import math
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -214,11 +215,38 @@ def fetch():
         mult = num(main["volume_multiple"], 5.0)
         print(f"主力: {main['instrument_id']}  价格={S}  OI={int(num(main['open_interest']))}  乘数={mult}")
 
-        # 2) 该标的全部未下市期权
-        opts = api.query_options(main["instrument_id"], expired=False)
+        # 2) 期权链:自动选择最近到期的未到期合约月份(每次运行自动滚动,不依赖主力月份)
+        main_month = re.match(rf"^{PRODUCT.lower()}(\d+)", main["instrument_id"].split(".")[-1].lower()).group(1)
+        # 期权不能按 product_id 筛选,全量列举后客户端过滤
+        all_opt = [s for s in api.query_quotes(ins_class="OPTION", expired=False)
+                   if s.startswith(f"{EXCHANGE}.{PRODUCT.lower()}") and "-MS-" not in s]
+        month_expire = {}
+        if all_opt:
+            info = api.query_symbol_info(sorted(all_opt))
+            for _, row in info.iterrows():
+                sym = str(row["instrument_id"])
+                mm = re.match(rf"^{PRODUCT.lower()}(\d+)", sym.split(".")[-1].lower())
+                et = num(row.get("expire_datetime"))
+                if mm and et > now_ts:
+                    month_expire.setdefault(mm.group(1), et)
+        base = main["instrument_id"].rsplit(main_month, 1)[0]  # 如 "DCE.v"
+        opt_month = min(month_expire, key=lambda k: month_expire[k]) if month_expire else main_month
+        underlying_sym = base + opt_month
+        if opt_month in month_expire:
+            print(f"期权链(最近到期): {underlying_sym}  到期 {datetime.fromtimestamp(month_expire[opt_month]).date()}")
+        else:
+            print(f"期权链: {underlying_sym}(回退主力月份)")
+        opts = api.query_options(underlying_sym, expired=False)
         print(f"期权数: {len(opts)}")
         oq = api.get_quote_list(sorted(opts))
         wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in oq), budget=QUOTE_WAIT)
+
+        # 标的价:最近月期货优先,否则主力价
+        uq = next((q for q in fq if q["instrument_id"] == underlying_sym), None)
+        if uq is not None:
+            s_chain = num(uq["last_price"]) or num(uq["settlement"]) or num(uq["pre_settlement"])
+            if s_chain > 0:
+                S = s_chain
 
         # 3) 逐合约:OI / IV / Gamma
         rows = []
@@ -366,6 +394,7 @@ def fetch():
                 "symbol": main["instrument_id"],
                 "code": main["instrument_id"].split(".")[-1],
                 "month": main["instrument_id"].split(".")[-1].replace(PRODUCT.lower(), "", 1),
+                "option_month": opt_month,
                 "price": round(S, 2),
                 "open_interest": int(num(main["open_interest"])),
                 "volume": int(num(main["volume"])),
