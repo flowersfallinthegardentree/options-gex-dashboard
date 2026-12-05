@@ -121,40 +121,30 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-// ---- 图表折叠面板:单个展开图标统一控制三个视图 ----
-const PANELS = [["p1", "cOi"], ["p2", "c1"], ["p3", "c4"]];
+// ---- 每个分析标的各带一套可展开图表 ----
+const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx];
 
-function applyPanels(open) {
-  PANELS.forEach(([pid, cid]) => {
-    const el = document.getElementById(pid);
-    if (!el) return;
-    el.style.display = open ? "" : "none";  // 折叠时连标题一起隐藏,只留展开图标
-    if (open) {
-      const c = charts[cid];
-      if (c) c.resize();
-    }
-  });
-  const icon = document.getElementById("ctrlIcon");
-  if (icon) icon.textContent = open ? "▾" : "▸";
-  const btn = icon && icon.parentElement;
-  if (btn) btn.childNodes[btn.childNodes.length - 1].textContent = open ? " 收起全部图表" : " 展开全部图表";
-  try { localStorage.setItem("panelsOpen", open ? "1" : "0"); } catch (e) {}
+function togglePanels(idx) {
+  const el = document.getElementById("pcharts" + idx);
+  const open = el && el.style.display !== "none";
+  applyPanels(idx, !open);
 }
 
-function togglePanels() {
-  const first = document.getElementById("p1");
-  const open = first && first.style.display !== "none";
-  applyPanels(!open);
+function applyPanels(idx, open) {
+  const el = document.getElementById("pcharts" + idx);
+  if (!el) return;
+  el.style.display = open ? "" : "none";
+  const icon = document.getElementById("ctrlIcon" + idx);
+  if (icon) icon.textContent = open ? "▾" : "▸";
+  const btn = icon && icon.parentElement;
+  if (btn) btn.childNodes[btn.childNodes.length - 1].textContent = open ? " 收起图表" : " 展开图表";
+  if (open) GROUP_CHARTS(idx).forEach(cid => { const c = charts[cid]; if (c) c.resize(); });
+  try { localStorage.setItem("panelsOpen_" + idx, open ? "1" : "0"); } catch (e) {}
 }
 
 function render() {
   destroyAll();
   const o = state.oi, m = o.metrics, u = o.underlying;
-  const ss = o.strikes;
-  const lb = ss.map(s => s.strike);
-  const bar = ss.map(s => s.gex_oi_per_1pct);
-  const inb = ss.map(s => !!s.in_band);
-  const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
 
   const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
 
@@ -190,17 +180,19 @@ function render() {
     </div>`;
   };
 
+  const chartSection = (idx) => `
+    <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
+    <div class="grid pgrid" id="pcharts${idx}" style="display:none">
+      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
+      <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
+      <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
+    </div>`;
+
   document.getElementById("main").innerHTML = `
-  ${kpiGroup(o, "分析标的 1", "(当前主看)")}
-  ${kpiGroup(o, "分析标的 2", "(PVC)")}
-  ${kpiGroup(o, "分析标的 3", "(PVC)")}
-  ${kpiGroup(o, "分析标的 4", "(PVC)")}
-  <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels()"><span id="ctrlIcon">▸</span> 展开全部图表</span></div>
-  <div class="grid">
-    <div class="panel full fold" id="p1"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><div class="pbody"><canvas id="cOi"></canvas></div></div>
-    <div class="panel fold" id="p2"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><div class="pbody"><canvas id="c1"></canvas></div></div>
-    <div class="panel fold" id="p3"><h2>隐含波动率 IV 微笑(Call/Put)</h2><div class="pbody"><canvas id="c4"></canvas></div></div>
-  </div>
+  ${kpiGroup(o, "分析标的 1", "(当前主看)")}${chartSection(0)}
+  ${kpiGroup(o, "分析标的 2", "(PVC)")}${chartSection(1)}
+  ${kpiGroup(o, "分析标的 3", "(PVC)")}${chartSection(2)}
+  ${kpiGroup(o, "分析标的 4", "(PVC)")}${chartSection(3)}
   <div class="foot">
     ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
     OI 快照 ${o.generated_at}(北京时间) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
@@ -208,10 +200,23 @@ function render() {
 
   document.getElementById("tsOi").textContent = o.generated_at;
 
-  // ---- GEX 柱:OI 口径(线性价格横坐标,柱子精确落位;白十字光标+数据提示) ----
+  // 每组三张图
+  for (let i = 0; i < 4; i++) mkGroupCharts(o, i);
+  try {
+    for (let i = 0; i < 4; i++) applyPanels(i, localStorage.getItem("panelsOpen_" + i) === "1");
+  } catch (e) {}
+  updateLiveUI();
+}
+
+function mkGroupCharts(g, idx) {
+  const ss = g.strikes;
+  const inb = ss.map(s => !!s.in_band);
+  const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
   const oiMap = {};
   ss.forEach(s => { oiMap[s.strike] = s; });
-  mkChart("cOi", { type: "bar", data: {
+
+  // GEX 柱:OI 口径(线性价格横坐标)
+  mkChart("cOi" + idx, { type: "bar", data: {
     datasets: [
       { label: "GEX/1%(OI)", data: ss.map(s => ({ x: s.strike, y: s.gex_oi_per_1pct })),
         backgroundColor: ss.map((s, i) => barC(s.gex_oi_per_1pct, i)), borderWidth: 0,
@@ -232,8 +237,8 @@ function render() {
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 18 } },
                 y: { ticks: { color: DIM } } } } });
 
-  // ---- OI 分布(线性横坐标 + 光标) ----
-  mkChart("c1", { type: "bar", data: {
+  // OI 分布
+  mkChart("c1_" + idx, { type: "bar", data: {
     datasets: [
       { label: "Call OI", data: ss.map(s => ({ x: s.strike, y: s.call_oi })),
         backgroundColor: GREEN + "cc", borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
@@ -250,8 +255,8 @@ function render() {
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
-  // ---- IV 微笑(线性横坐标 + 光标) ----
-  mkChart("c4", { type: "line", data: {
+  // IV 微笑
+  mkChart("c4_" + idx, { type: "line", data: {
     datasets: [
       { label: "Call IV", data: ss.filter(s => s.call_iv).map(s => ({ x: s.strike, y: +(s.call_iv * 100).toFixed(2) })),
         borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false, borderWidth: 2 },
@@ -267,12 +272,6 @@ function render() {
       interaction: { mode: "nearest", intersect: false },
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
-
-  try {
-    const open = localStorage.getItem("panelsOpen") === "1";
-    applyPanels(open);
-  } catch (e) {}
-  updateLiveUI();
 }
 
 function updateLiveUI() {
