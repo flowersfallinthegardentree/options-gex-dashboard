@@ -29,6 +29,11 @@
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
   .grouplabel { font-size: 13px; font-weight: 600; color: var(--blue); margin: 12px 0 8px; }
   .grouplabel .no { color: var(--dim); font-weight: 400; margin-left: 6px; }
+  .rmbtn { margin-left: 10px; font-size: 11px; color: var(--red); cursor: pointer; font-weight: 400; }
+  .rmbtn:hover { text-decoration: underline; }
+  .addbtn { display: inline-block; margin: 4px 0 10px; font-size: 13px; cursor: pointer;
+    user-select: none; color: var(--blue); font-weight: 600; }
+  .addbtn:hover { color: #9cc4ff; }
   .symsel { background: #16233f; color: var(--text); border: 1px solid var(--border);
     border-radius: 5px; padding: 2px 6px; font-size: 12px; margin-top: 3px; max-width: 100%; }
   .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
@@ -81,9 +86,38 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
   : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
-const state = { oi: null, livePx: null, liveTm: "" };
+const state = { oi: null, livePx: null, liveTm: "", groups: [] };
 
 const SYMBOLS = [{ code: "v2701", label: "PVC v2701" }];  // 标的列表,后续在此添加
+const MAX_GROUPS = 4;
+
+function loadGroups() {
+  try {
+    const n = parseInt(localStorage.getItem("groupCount") || "1", 10);
+    const cnt = Math.min(Math.max(n, 1), MAX_GROUPS);
+    state.groups = Array.from({ length: cnt }, () => ({ code: "v2701" }));
+  } catch (e) {
+    state.groups = [{ code: "v2701" }];
+  }
+}
+
+function saveGroups() {
+  try { localStorage.setItem("groupCount", String(state.groups.length)); } catch (e) {}
+}
+
+function addGroup() {
+  if (state.groups.length >= MAX_GROUPS) return;
+  state.groups.push({ code: "v2701" });
+  saveGroups();
+  render();
+}
+
+function removeGroup(i) {
+  if (state.groups.length <= 1) return;
+  state.groups.splice(i, 1);
+  saveGroups();
+  render();
+}
 
 function load() { loadData(null); }
 
@@ -149,12 +183,12 @@ function render() {
   const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
 
   // 单个标的的完整技术指标组(主力合约、Net GEX、Zero Gamma、Call/Put Wall、ATM IV、现货价格)
-  const kpiGroup = (g, title, no) => {
+  const kpiGroup = (g, title, no, idx) => {
     const mm = g.metrics, uu = g.underlying;
     const gx = mm.net_gex_oi_per_1pct;
     const sel = `<select class="symsel" onchange="pickSymbol(this)">${SYMBOLS.map(s =>
       `<option value="${s.code}" ${s.code === uu.code ? "selected" : ""}>${s.label}</option>`).join("")}</select>`;
-    return `<div class="grouplabel">${title}<span class="no">${no}</span></div>
+    return `<div class="grouplabel">${title}<span class="no">${no}</span>${idx > 0 ? `<span class="rmbtn" onclick="removeGroup(${idx})">✕ 删除</span>` : ""}</div>
     <div class="kpis">
       <div class="kpi"><div class="label">主力合约</div>
         <div class="value blue">${uu.code}</div>
@@ -189,21 +223,19 @@ function render() {
     </div>`;
 
   document.getElementById("main").innerHTML = `
-  ${kpiGroup(o, "分析标的 1", "(当前主看)")}${chartSection(0)}
-  ${kpiGroup(o, "分析标的 2", "(PVC)")}${chartSection(1)}
-  ${kpiGroup(o, "分析标的 3", "(PVC)")}${chartSection(2)}
-  ${kpiGroup(o, "分析标的 4", "(PVC)")}${chartSection(3)}
+  ${state.groups.map((grp, i) => kpiGroup(o, "分析标的 " + (i + 1), i === 0 ? "(当前主看)" : "(PVC)", i) + chartSection(i)).join("")}
+  ${state.groups.length < MAX_GROUPS ? '<div class="ctrl"><span class="addbtn" onclick="addGroup()">＋ 添加分析标的</span></div>' : ""}
   <div class="foot">
     ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
-    OI 快照 ${o.generated_at}(北京时间) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
+    OI 快照 ${o.generated_at}(北京时间) · 期权链 ${u.option_month || u.month}(最近到期,自动滚动) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
   </div>`;
 
   document.getElementById("tsOi").textContent = o.generated_at;
 
   // 每组三张图
-  for (let i = 0; i < 4; i++) mkGroupCharts(o, i);
+  for (let i = 0; i < state.groups.length; i++) mkGroupCharts(o, i);
   try {
-    for (let i = 0; i < 4; i++) applyPanels(i, localStorage.getItem("panelsOpen_" + i) === "1");
+    for (let i = 0; i < state.groups.length; i++) applyPanels(i, localStorage.getItem("panelsOpen_" + i) === "1");
   } catch (e) {}
   updateLiveUI();
 }
@@ -308,6 +340,7 @@ function liveQuote() {
   document.head.appendChild(s);
 }
 
+loadGroups();
 load();
 setInterval(load, 5 * 60 * 1000);
 liveQuote();
