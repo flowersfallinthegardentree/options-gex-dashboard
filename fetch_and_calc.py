@@ -41,6 +41,11 @@ RISK_FREE = float(os.environ.get("RISK_FREE", "0.02"))
 QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", "40"))
 # GEX 截断比例(官方:只纳入现价一定百分比内的行权价,比例随标的而异)
 GEX_BAND = float(os.environ.get("GEX_BAND", "0.10"))
+# 标的类型:futures=商品期货期权 / index=股指期权
+KIND = "futures"
+INDEX_SYMBOL = ""   # 股指期权标的指数,如 SSE.000300
+INDEX_MULT = 100.0  # 股指期权乘数(元/点)
+SINA_INDEX = ""     # 新浪指数代码,如 s_sh000300
 USER = os.environ.get("TQSDK_USER", "")
 PASS = os.environ.get("TQSDK_PASS", "")
 WALL_SIZE = 3
@@ -198,6 +203,16 @@ def spline_val(xs, ys, x):
 
 # ---------------- 主流程 ----------------
 def fetch():
+    global PRODUCT, EXCHANGE, RISK_FREE, GEX_BAND, QUOTE_WAIT, KIND, INDEX_SYMBOL, INDEX_MULT, SINA_INDEX
+    PRODUCT = os.environ.get("PRODUCT", PRODUCT)          # 保持大小写:CZCE 为大写代码
+    EXCHANGE = os.environ.get("EXCHANGE", EXCHANGE).upper()
+    KIND = os.environ.get("KIND", "futures")          # futures=商品期货期权 / index=股指期权
+    INDEX_SYMBOL = os.environ.get("INDEX_SYMBOL", "")  # 股指期权标的指数,如 SSE.000300
+    INDEX_MULT = float(os.environ.get("INDEX_MULT", "100"))
+    SINA_INDEX = os.environ.get("SINA_INDEX", "")      # 新浪指数代码,如 s_sh000300
+    RISK_FREE = float(os.environ.get("RISK_FREE", str(RISK_FREE)))
+    GEX_BAND = float(os.environ.get("GEX_BAND", str(GEX_BAND)))
+    QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", str(QUOTE_WAIT)))
     if not USER or not PASS:
         raise RuntimeError("请先设置快期账户环境变量 TQSDK_USER / TQSDK_PASS")
     api = TqApi(auth=TqAuth(USER, PASS), disable_print=True)
@@ -205,25 +220,52 @@ def fetch():
         now = datetime.now().astimezone()
         now_ts = time.time()
 
-        # 1) PVC 全部在挂期货 → 主力 = 持仓量最大
-        fut = api.query_quotes(ins_class="FUTURE", product_id=PRODUCT, expired=False)
-        fq = api.get_quote_list(sorted(fut))
-        wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in fq), budget=30)
-        main = max((q for q in fq if num(q["open_interest"]) > 0),
-                   key=lambda q: num(q["open_interest"]))
-        S = num(main["last_price"]) or num(main["settlement"]) or num(main["pre_settlement"])
-        mult = num(main["volume_multiple"], 5.0)
-        print(f"主力: {main['instrument_id']}  价格={S}  OI={int(num(main['open_interest']))}  乘数={mult}")
+        if KIND == "index":
+            # ---- 股指期权分支:标的为指数,月份按期权 OI 选最活跃 ----
+            iq = api.get_quote(INDEX_SYMBOL)
+            wait_for(api, lambda: num(iq["last_price"]) > 0, budget=30)
+            S = num(iq["last_price"]) or num(iq["settlement"]) or num(iq["pre_settlement"])
+            mult = INDEX_MULT
+            main = iq
+            main_month = ""
+            opts_all = api.query_options(INDEX_SYMBOL, expired=False)
+            oq_all = api.get_quote_list(sorted(opts_all))
+            wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in oq_all), budget=QUOTE_WAIT)
+            month_oi = {}
+            for q in oq_all:
+                mm = re.match(r"[A-Za-z]+(\d+)", q["instrument_id"].split(".")[-1])
+                if mm:
+                    month_oi[mm.group(1)] = month_oi.get(mm.group(1), 0.0) + num(q["open_interest"])
+            opt_month = max(month_oi, key=month_oi.get) if month_oi else ""
+            oq = []
+            for q in oq_all:
+                mm = re.match(r"[A-Za-z]+(\d+)", q["instrument_id"].split(".")[-1])
+                if (not opt_month) or (mm and mm.group(1) == opt_month):
+                    oq.append(q)
+            letters = re.match(r"[A-Za-z]+", oq[0]["instrument_id"].split(".")[-1]).group() if oq else ""
+            main_code = (letters + opt_month) if letters else INDEX_SYMBOL
+            print(f"股指期权: {INDEX_SYMBOL}  点位={S}  活跃月(按OI)={opt_month}  期权数={len(oq)}")
+        else:
+            # ---- 商品期货期权分支:主力月份 ----
+            fut = api.query_quotes(ins_class="FUTURE", product_id=PRODUCT, expired=False)
+            fq = api.get_quote_list(sorted(fut))
+            wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in fq), budget=30)
+            main = max((q for q in fq if num(q["open_interest"]) > 0),
+                       key=lambda q: num(q["open_interest"]))
+            S = num(main["last_price"]) or num(main["settlement"]) or num(main["pre_settlement"])
+            mult = num(main["volume_multiple"], 5.0)
+            print(f"主力: {main['instrument_id']}  价格={S}  OI={int(num(main['open_interest']))}  乘数={mult}")
 
-        # 2) 期权链:绑定主力合约月份
-        main_month = re.match(rf"^{PRODUCT.lower()}(\d+)", main["instrument_id"].split(".")[-1].lower()).group(1)
-        underlying_sym = main["instrument_id"]
-        opt_month = main_month
-        print(f"期权链(主力月份): {underlying_sym}")
-        opts = api.query_options(underlying_sym, expired=False)
-        print(f"期权数: {len(opts)}")
-        oq = api.get_quote_list(sorted(opts))
-        wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in oq), budget=QUOTE_WAIT)
+            # 期权链:绑定主力合约月份
+            main_month = re.match(rf"^{PRODUCT.lower()}(\d+)", main["instrument_id"].split(".")[-1].lower()).group(1)
+            underlying_sym = main["instrument_id"]
+            opt_month = main_month
+            print(f"期权链(主力月份): {underlying_sym}")
+            opts = api.query_options(underlying_sym, expired=False)
+            print(f"期权数: {len(opts)}")
+            oq = api.get_quote_list(sorted(opts))
+            wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in oq), budget=QUOTE_WAIT)
+            main_code = main["instrument_id"].split(".")[-1]
 
         # 3) 逐合约:OI / IV / Gamma
         rows = []
@@ -367,17 +409,22 @@ def fetch():
             "generated_at": now.isoformat(timespec="seconds"),
             "product": PRODUCT.upper(),
             "exchange": EXCHANGE,
+            "kind": KIND,
             "underlying": {
                 "symbol": main["instrument_id"],
-                "code": main["instrument_id"].split(".")[-1],
-                "month": main["instrument_id"].split(".")[-1].replace(PRODUCT.lower(), "", 1),
+                "code": main_code,
+                "month": opt_month,
                 "option_month": opt_month,
                 "price": round(S, 2),
-                "open_interest": int(num(main["open_interest"])),
-                "volume": int(num(main["volume"])),
+                "open_interest": int(sum(num(q["open_interest"]) for q in oq)) if KIND == "index"
+                                 else int(num(main["open_interest"])),
+                "volume": int(sum(num(q["volume"]) for q in oq)) if KIND == "index"
+                          else int(num(main["volume"])),
                 "settlement": num(main["settlement"]),
                 "expire": datetime.fromtimestamp(expire_ts).isoformat(timespec="seconds") if expire_ts else None,
                 "expire_rest_days": expire_rest,
+                "index_symbol": INDEX_SYMBOL if KIND == "index" else None,
+                "sina": SINA_INDEX if KIND == "index" else None,
             },
             "metrics": {
                 # gexbot classic 字段名
