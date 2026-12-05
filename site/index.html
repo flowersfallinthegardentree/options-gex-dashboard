@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PVC 期权 GEX 看板(OI 口径) | Open Interest · Call/Put Wall · Zero Gamma</title>
+<title>期权 GEX 看板(OI 口径) | 商品期权 + 股指期权</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root {
@@ -18,15 +18,10 @@
            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
   header h1 { font-size: 20px; font-weight: 600; }
   header h1 .sub { font-size: 12px; color: var(--dim); font-weight: 400; margin-left: 8px; }
-  .livebox { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .live { text-align: right; }
-  .live .lab { font-size: 11px; color: var(--dim); }
-  .live .px { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
-  .live .tm { font-size: 11px; color: var(--dim); }
   .meta { font-size: 12px; color: var(--dim); text-align: right; }
   .meta .ts { color: var(--blue); }
   main { padding: 16px 24px; max-width: 1320px; margin: 0 auto; }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
   .grouplabel { font-size: 13px; font-weight: 600; color: var(--blue); margin: 12px 0 8px; }
   .grouplabel .no { color: var(--dim); font-weight: 400; margin-left: 6px; }
   .rmbtn { margin-left: 10px; font-size: 11px; color: var(--red); cursor: pointer; font-weight: 400; }
@@ -34,14 +29,14 @@
   .addbtn { display: inline-block; margin: 4px 0 10px; font-size: 13px; cursor: pointer;
     user-select: none; color: var(--blue); font-weight: 600; }
   .addbtn:hover { color: #9cc4ff; }
-  .symsel { background: #16233f; color: var(--text); border: 1px solid var(--border);
-    border-radius: 5px; padding: 2px 6px; font-size: 12px; margin-top: 3px; max-width: 100%; }
   .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
   .kpi .label { font-size: 12px; color: var(--dim); margin-bottom: 5px; }
   .kpi .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .kpi .extra { font-size: 11px; color: var(--dim); margin-top: 3px; }
   .pos { color: var(--green); } .neg { color: var(--red); } .blue { color: var(--blue); } .amber { color: var(--amber); }
   .cgrn { color: var(--green); } .cred { color: var(--red); }
+  .symsel { background: #16233f; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 2px 6px; font-size: 12px; margin-top: 3px; max-width: 100%; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
   .full { grid-column: 1 / -1; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
@@ -51,16 +46,9 @@
   .badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
   .b-oi { background: #3a2f14; color: #e5b95c; }
   .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
-  .fold h2 { cursor: default; }
   .ctrl { margin: 4px 0 10px; font-size: 13px; }
   .ctrlbtn { cursor: pointer; user-select: none; color: var(--blue); font-weight: 600; }
   .ctrlbtn:hover { color: #9cc4ff; }
-  .pbody { margin-top: 6px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-  th, td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
-  th { color: var(--dim); font-weight: 600; }
-  td:first-child, th:first-child { text-align: left; }
-  tr.spot-row td { background: #16233f; }
   .foot { margin-top: 16px; font-size: 12px; color: var(--dim); line-height: 1.7; }
   .err { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 30px; text-align: center; color: var(--dim); }
   button { background: var(--blue); color: #07101f; border: 0; border-radius: 6px; padding: 6px 14px; font-size: 13px; cursor: pointer; font-weight: 600; }
@@ -69,7 +57,7 @@
 </head>
 <body>
 <header>
-  <h1>PVC 期权 GEX 看板<span class="sub">gexbot classic 口径 · OI(Open Interest)· 每日盘前更新</span></h1>
+  <h1>期权 GEX 看板<span class="sub">gexbot classic 口径 · OI · 商品期权 + 股指期权 · 每日盘前更新</span></h1>
   <div class="meta">
     <div>OI 更新:<span class="ts" id="tsOi">—</span></div>
     <div id="noteMsg" style="color:#f59e0b"></div>
@@ -86,30 +74,57 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
   : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
-const state = { oi: null, livePx: null, liveTm: "", groups: [] };
-
-const SYMBOLS = [{ code: "v2701", label: "PVC v2701" }];  // 标的列表,后续在此添加
+const state = { catalog: [], cache: {}, groups: [], livePx: null, liveTm: "", liveKind: "" };
 const MAX_GROUPS = 4;
+
+// ---------- 数据加载 ----------
+function load() {
+  fetch("catalog.json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error("catalog " + r.status); return r.json(); })
+    .then(cat => {
+      state.catalog = cat.symbols || [];
+      loadGroups();
+      const ids = state.groups.map(g => g.id);
+      return Promise.all(ids.map(id => loadSymbol(id)));
+    })
+    .then(() => render())
+    .catch(e => {
+      document.getElementById("main").innerHTML =
+        '<div class="err">数据加载失败(' + e.message + ')。<br>请确认 update-oi workflow 已运行过并已发布 Pages。</div>';
+    });
+}
+
+function loadSymbol(id) {
+  if (state.cache[id]) return Promise.resolve(state.cache[id]);
+  return fetch("data_oi_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(id + " " + r.status); return r.json(); })
+    .then(d => { state.cache[id] = d; return d; });
+}
 
 function loadGroups() {
   try {
-    const n = parseInt(localStorage.getItem("groupCount") || "1", 10);
-    const cnt = Math.min(Math.max(n, 1), MAX_GROUPS);
-    state.groups = Array.from({ length: cnt }, () => ({ code: "v2701" }));
-  } catch (e) {
-    state.groups = [{ code: "v2701" }];
+    const raw = JSON.parse(localStorage.getItem("groupIds") || "null");
+    if (Array.isArray(raw) && raw.length > 0) {
+      const ids = state.catalog.map(s => s.id);
+      state.groups = raw.slice(0, MAX_GROUPS)
+        .map(id => ids.includes(id) ? { id } : null)
+        .filter(Boolean);
+    }
+  } catch (e) { state.groups = []; }
+  if (state.groups.length === 0 && state.catalog.length > 0) {
+    state.groups = [{ id: state.catalog[0].id }];
   }
 }
 
 function saveGroups() {
-  try { localStorage.setItem("groupCount", String(state.groups.length)); } catch (e) {}
+  try { localStorage.setItem("groupIds", JSON.stringify(state.groups.map(g => g.id))); } catch (e) {}
 }
 
 function addGroup() {
-  if (state.groups.length >= MAX_GROUPS) return;
-  state.groups.push({ code: "v2701" });
+  if (state.groups.length >= MAX_GROUPS || !state.catalog.length) return;
+  state.groups.push({ id: state.catalog[0].id });
   saveGroups();
-  render();
+  loadSymbol(state.groups[state.groups.length - 1].id).then(render);
 }
 
 function removeGroup(i) {
@@ -119,31 +134,25 @@ function removeGroup(i) {
   render();
 }
 
-function load() { loadData(null); }
-
-function loadData(code) {
-  const url = (!code || code === "v2701") ? "data_oi.json" : "data_oi_" + code + ".json";
-  fetch(url + "?ts=" + Date.now(), { cache: "no-store" })
-    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(data => {
-      state.oi = data;
-      if (state.livePx === null) state.livePx = data.underlying.price;
-      setMsg("");
-      render();
-    }).catch(e => {
-      if (code && code !== "v2701") {
-        setMsg("该标的数据尚未配置(后续添加),已保持 PVC");
-        return;
-      }
-      document.getElementById("main").innerHTML =
-        '<div class="err">数据加载失败(' + e.message + ')。<br>请确认 update-oi workflow 已运行过并已发布 Pages。</div>';
-    });
+function pickSymbol(sel, i) {
+  const id = sel.value;
+  if (state.groups[i] && state.groups[i].id === id) return;
+  state.groups[i] = { id };
+  saveGroups();
+  loadSymbol(id).then(render).catch(e => {
+    setMsg("加载 " + id + " 失败:" + e.message + ",已保持原标的");
+    render();
+  });
 }
-
-function pickSymbol(sel) { loadData(sel.value); }
 
 function setMsg(t) { const el = document.getElementById("noteMsg"); if (el) el.textContent = t; }
 
+function labelOf(id) {
+  const s = state.catalog.find(x => x.id === id);
+  return s ? s.label : id;
+}
+
+// ---------- 图表工具 ----------
 function destroyAll() {
   Object.values(charts).forEach(c => { try { c.destroy(); } catch (e) {} });
   Object.keys(charts).forEach(k => delete charts[k]);
@@ -155,7 +164,6 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-// ---- 每个分析标的各带一套可展开图表 ----
 const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx];
 
 function togglePanels(idx) {
@@ -176,21 +184,28 @@ function applyPanels(idx, open) {
   try { localStorage.setItem("panelsOpen_" + idx, open ? "1" : "0"); } catch (e) {}
 }
 
+// ---------- 渲染 ----------
 function render() {
   destroyAll();
-  const o = state.oi, m = o.metrics, u = o.underlying;
-
   const oiTop = (arr) => arr && arr.length ? arr.map(x => fmt(x.strike)).join(" / ") : "—";
 
-  // 单个标的的完整技术指标组(主力合约、Net GEX、Zero Gamma、Call/Put Wall、ATM IV、现货价格)
-  const kpiGroup = (g, title, no, idx) => {
+  const kpiGroup = (g, idx) => {
     const mm = g.metrics, uu = g.underlying;
     const gx = mm.net_gex_oi_per_1pct;
-    const sel = `<select class="symsel" onchange="pickSymbol(this)">${SYMBOLS.map(s =>
-      `<option value="${s.code}" ${s.code === uu.code ? "selected" : ""}>${s.label}</option>`).join("")}</select>`;
-    return `<div class="grouplabel">${title}<span class="no">${no}</span>${idx > 0 ? `<span class="rmbtn" onclick="removeGroup(${idx})">✕ 删除</span>` : ""}</div>
+    const opts = state.catalog.map(s =>
+      `<option value="${s.id}" ${s.id === state.groups[idx].id ? "selected" : ""}>${s.label}</option>`).join("");
+    const sel = `<select class="symsel" onchange="pickSymbol(this, ${idx})">${opts}</select>`;
+    const priceCell = idx === 0
+      ? `<div class="kpi"><div class="label">现货价格(实时)</div>
+           <div class="value" style="color:#fff"><span class="lvx">${fmt(state.livePx, 1)}</span></div>
+           <div class="extra"><span class="lvtm">${state.liveTm ? "北京时间 " + state.liveTm : "等待行情"}</span></div></div>`
+      : `<div class="kpi"><div class="label">标的价(数据快照)</div>
+           <div class="value" style="color:#fff">${fmt(uu.price, 1)}</div>
+           <div class="extra">${uu.code}</div></div>`;
+    return `
+    <div class="grouplabel">分析标的 ${idx + 1}<span class="no">(${labelOf(state.groups[idx].id)})</span>${idx > 0 ? `<span class="rmbtn" onclick="removeGroup(${idx})">✕ 删除</span>` : ""}</div>
     <div class="kpis">
-      <div class="kpi"><div class="label">主力合约</div>
+      <div class="kpi"><div class="label">标的/主力合约</div>
         <div class="value blue">${uu.code}</div>
         <div class="extra">${sel} 数据价 ${fmt(uu.price, 2)} · OI ${fmt(uu.open_interest)}</div></div>
       <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
@@ -208,9 +223,7 @@ function render() {
       <div class="kpi"><div class="label">ATM IV</div>
         <div class="value">${(mm.atm_iv * 100).toFixed(1)}%</div>
         <div class="extra">PCR ${mm.put_call_oi_ratio !== null ? mm.put_call_oi_ratio : "—"} · DTE ${mm.dte_days}</div></div>
-      <div class="kpi"><div class="label">现货价格(实时)</div>
-        <div class="value" style="color:#fff"><span class="lvx">${fmt(state.livePx, 1)}</span></div>
-        <div class="extra"><span class="lvtm">${state.liveTm ? "北京时间 " + state.liveTm : "数据快照价"}</span> · 新浪行情</div></div>
+      ${priceCell}
     </div>`;
   };
 
@@ -222,20 +235,28 @@ function render() {
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
     </div>`;
 
+  const g0 = state.cache[state.groups[0].id];
   document.getElementById("main").innerHTML = `
-  ${state.groups.map((grp, i) => kpiGroup(o, "分析标的 " + (i + 1), i === 0 ? "(当前主看)" : "(PVC)", i) + chartSection(i)).join("")}
+  ${state.groups.map((grp, i) => {
+      const g = state.cache[grp.id];
+      return g ? kpiGroup(g, i) + chartSection(i) : "";
+    }).join("")}
   ${state.groups.length < MAX_GROUPS ? '<div class="ctrl"><span class="addbtn" onclick="addGroup()">＋ 添加分析标的</span></div>' : ""}
-  <div class="foot">
-    ${o.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
-    OI 快照 ${o.generated_at}(北京时间) · 期权链 ${u.month}(主力月份) · 标的到期 ${u.expire} · 无风险利率 ${(m.risk_free * 100).toFixed(1)}% · 现价来源:新浪行情,失败时回退数据快照
-  </div>`;
+  ${g0 ? `<div class="foot">
+    ${g0.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
+    OI 快照 ${g0.generated_at}(北京时间) · 期权链 ${g0.underlying.month}(主力/活跃月) · 标的到期 ${g0.underlying.expire} · 无风险利率 ${(g0.metrics.risk_free * 100).toFixed(1)}%
+  </div>` : ""}`;
 
-  document.getElementById("tsOi").textContent = o.generated_at;
+  if (g0) document.getElementById("tsOi").textContent = g0.generated_at;
 
-  // 每组三张图
-  for (let i = 0; i < state.groups.length; i++) mkGroupCharts(o, i);
+  state.groups.forEach((grp, i) => {
+    const g = state.cache[grp.id];
+    if (g) mkGroupCharts(g, i);
+  });
   try {
-    for (let i = 0; i < state.groups.length; i++) applyPanels(i, localStorage.getItem("panelsOpen_" + i) === "1");
+    for (let i = 0; i < state.groups.length; i++) {
+      applyPanels(i, localStorage.getItem("panelsOpen_" + i) === "1");
+    }
   } catch (e) {}
   updateLiveUI();
 }
@@ -247,7 +268,6 @@ function mkGroupCharts(g, idx) {
   const oiMap = {};
   ss.forEach(s => { oiMap[s.strike] = s; });
 
-  // GEX 柱:OI 口径(线性价格横坐标)
   mkChart("cOi" + idx, { type: "bar", data: {
     datasets: [
       { label: "GEX/1%(OI)", data: ss.map(s => ({ x: s.strike, y: s.gex_oi_per_1pct })),
@@ -269,7 +289,6 @@ function mkGroupCharts(g, idx) {
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 18 } },
                 y: { ticks: { color: DIM } } } } });
 
-  // OI 分布
   mkChart("c1_" + idx, { type: "bar", data: {
     datasets: [
       { label: "Call OI", data: ss.map(s => ({ x: s.strike, y: s.call_oi })),
@@ -287,7 +306,6 @@ function mkGroupCharts(g, idx) {
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
 
-  // IV 微笑
   mkChart("c4_" + idx, { type: "line", data: {
     datasets: [
       { label: "Call IV", data: ss.filter(s => s.call_iv).map(s => ({ x: s.strike, y: +(s.call_iv * 100).toFixed(2) })),
@@ -311,36 +329,44 @@ function updateLiveUI() {
     el.textContent = state.livePx !== null ? fmt(state.livePx, 1) : "—";
   });
   document.querySelectorAll(".lvtm").forEach(el => {
-    el.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "数据快照价";
+    el.textContent = state.liveTm ? ("北京时间 " + state.liveTm) : "等待行情";
   });
 }
 
-// ---- 新浪实时期货行情(JSONP,免登录;失败自动回退数据快照价) ----
+// ---------- 新浪实时行情:期货(nf_)或指数(s_) ----------
 function liveQuote() {
-  const code = (state.oi && state.oi.underlying.code || "").toUpperCase();
+  const g0 = state.groups[0] && state.cache[state.groups[0].id];
+  if (!g0) return;
+  const sina = g0.underlying.sina;
+  const code = sina || ("nf_" + (g0.underlying.code || "").toUpperCase());
   if (!code) return;
-  const cb = "hq_str_nf_" + code;
+  const cb = "hq_str_" + code;
   const s = document.createElement("script");
   s.charset = "gbk";
   window[cb] = null;
-  s.src = "https://hq.sinajs.cn/list=nf_" + code + "&_=" + Date.now();
+  s.src = "https://hq.sinajs.cn/list=" + code + "&_=" + Date.now();
   s.onload = () => {
     document.head.removeChild(s);
     const raw = window[cb];
-    if (raw) {
-      const f = raw.split(",");
-      if (f.length > 8 && parseFloat(f[8]) > 0) {
-        state.livePx = parseFloat(f[8]);
-        state.liveTm = f[1].replace(/(\d{2})(\d{2})(\d{2})/, "$1:$2:$3");
+    if (!raw) return;
+    const f = raw.split(",");
+    if (sina) {
+      // 指数:s_sh000300 格式 [0]名称 [1]点位 [2]涨跌 [3]涨跌幅
+      if (f.length > 1 && parseFloat(f[1]) > 0) {
+        state.livePx = parseFloat(f[1]);
+        state.liveTm = "";
         updateLiveUI();
       }
+    } else if (f.length > 8 && parseFloat(f[8]) > 0) {
+      state.livePx = parseFloat(f[8]);
+      state.liveTm = f[1].replace(/(\d{2})(\d{2})(\d{2})/, "$1:$2:$3");
+      updateLiveUI();
     }
   };
   s.onerror = () => document.head.removeChild(s);
   document.head.appendChild(s);
 }
 
-loadGroups();
 load();
 setInterval(load, 5 * 60 * 1000);
 liveQuote();
