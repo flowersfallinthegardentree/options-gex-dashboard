@@ -45,6 +45,8 @@
   .full canvas { max-height: 260px; }
   .badge { font-size: 10px; padding: 2px 7px; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
   .b-oi { background: #3a2f14; color: #e5b95c; }
+  .b-pos { background: #12301d; color: #7ce3a1; }
+  .b-neg { background: #3a1517; color: #ff9c9c; }
   .subnote { font-size: 11px; color: var(--dim); font-weight: 400; margin-left: 10px; }
   .ctrl { margin: 4px 0 10px; font-size: 13px; }
   .ctrlbtn { cursor: pointer; user-select: none; color: var(--blue); font-weight: 600; }
@@ -74,7 +76,7 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
   : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
-const state = { catalog: [], cache: {}, groups: [], livePx: null, liveTm: "", liveKind: "" };
+const state = { catalog: [], cache: {}, ofCache: {}, groups: [], livePx: null, liveTm: "", liveKind: "" };
 const MAX_GROUPS = 4;
 
 // ---------- 数据加载 ----------
@@ -85,7 +87,7 @@ function load() {
       state.catalog = cat.symbols || [];
       loadGroups();
       const ids = state.groups.map(g => g.id);
-      return Promise.all(ids.map(id => loadSymbol(id)));
+      return Promise.all(ids.map(id => loadSymbol(id).then(() => loadOf(id))));
     })
     .then(() => render())
     .catch(e => {
@@ -99,6 +101,13 @@ function loadSymbol(id) {
   return fetch("data_oi_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
     .then(r => { if (!r.ok) throw new Error(id + " " + r.status); return r.json(); })
     .then(d => { state.cache[id] = d; return d; });
+}
+
+function loadOf(id) {
+  return fetch("data_of_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(id + " of " + r.status); return r.json(); })
+    .then(d => { state.ofCache[id] = d; return d; })
+    .catch(() => { state.ofCache[id] = null; });
 }
 
 function loadGroups() {
@@ -164,7 +173,7 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx];
+const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx, "cOf" + idx];
 
 function togglePanels(idx) {
   const el = document.getElementById("pcharts" + idx);
@@ -227,13 +236,22 @@ function render() {
     </div>`;
   };
 
-  const chartSection = (idx) => `
+  const chartSection = (idx) => {
+    const of = state.ofCache[state.groups[idx].id];
+    const ofBody = of && of.strikes.length
+      ? `<canvas id="cOf${idx}"></canvas>`
+      : `<div style="color:var(--dim);font-size:12px;padding:14px 0">暂无 Orderflow 数据(每 30 分钟定时统计,盘中自动更新)</div>`;
+    const ofBadge = of && of.strikes.length
+      ? `<span class="badge ${of.metrics.net_convexity >= 0 ? "b-pos" : "b-neg"}">净凸性 ${signed(of.metrics.net_convexity, 0)}</span>` : "";
+    return `
     <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
     <div class="grid pgrid" id="pcharts${idx}" style="display:none">
       <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
       <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
+      <div class="panel"><h2>Orderflow 净凸性(今日 · 绿=正 红=负)${ofBadge}</h2>${ofBody}</div>
     </div>`;
+  };
 
   const g0 = state.cache[state.groups[0].id];
   document.getElementById("main").innerHTML = `
@@ -322,6 +340,30 @@ function mkGroupCharts(g, idx) {
       interaction: { mode: "nearest", intersect: false },
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
+  // ---- Orderflow 净凸性(今日,绿=正 红=负) ----
+  const of = state.ofCache[state.groups[idx].id];
+  if (of && of.strikes.length) {
+    const os = of.strikes;
+    mkChart("cOf" + idx, { type: "bar", data: {
+      datasets: [
+        { label: "净凸性", data: os.map(s => ({ x: s.strike, y: s.convexity })),
+          backgroundColor: os.map(s => s.convexity >= 0 ? GREEN + "bb" : RED + "bb"),
+          borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
+      ]},
+      options: { responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
+          callbacks: {
+            title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+            label: item => {
+              const r = os.find(x => x.strike === item.parsed.x) || {};
+              return [`净凸性: ${signed(item.parsed.y, 0)}`,
+                      `买入量 ${fmt(r.buy_volume)} · 卖出量 ${fmt(r.sell_volume)}`];
+            },
+          } }) },
+        interaction: { mode: "index", intersect: false },
+        scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
+                  y: { ticks: { color: DIM } } } } });
+  }
 }
 
 function updateLiveUI() {
