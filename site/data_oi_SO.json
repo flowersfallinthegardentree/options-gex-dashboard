@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-06T18:21:40+08:00",
+ "generated_at": "2026-12-06T19:09:11+08:00",
  "product": "SO",
  "exchange": "CZCE",
  "kind": "futures",
@@ -22,40 +22,40 @@
   "zero_gamma_oi": 10085.05,
   "mpos_vol": {
    "strike": 10051.53,
-   "gex_vol": 78011091.65,
-   "gex_vol_per_1pct": 780110.92
+   "gex_vol": 78011252.36,
+   "gex_vol_per_1pct": 780112.52
   },
   "mneg_vol": {
    "strike": 9795.05,
-   "gex_vol": -86631549.18,
-   "gex_vol_per_1pct": -866315.49
+   "gex_vol": -86631749.63,
+   "gex_vol_per_1pct": -866317.5
   },
   "mpos_oi": {
    "strike": 10263.59,
-   "gex_oi": 97006563.34,
-   "gex_oi_per_1pct": 970065.63
+   "gex_oi": 97006862.42,
+   "gex_oi_per_1pct": 970068.62
   },
   "mneg_oi": {
    "strike": 8976.49,
-   "gex_oi": -215799425.42,
-   "gex_oi_per_1pct": -2157994.25
+   "gex_oi": -215799792.05,
+   "gex_oi_per_1pct": -2157997.92
   },
-  "net_gex_vol": -264913636.85,
-  "net_gex_vol_per_1pct": -2649136.37,
-  "net_gex_oi": -488503736.61,
-  "net_gex_oi_per_1pct": -4885037.37,
+  "net_gex_vol": -264913987.08,
+  "net_gex_vol_per_1pct": -2649139.87,
+  "net_gex_oi": -488503811.83,
+  "net_gex_oi_per_1pct": -4885038.12,
   "gex_sign": "negative",
   "gamma_flip": 9915.12,
   "gamma_flip_distance_pct": 0.39,
   "call_wall": {
    "strike": 10051.53,
-   "gex_vol": 78011091.65,
-   "gex_vol_per_1pct": 780110.92
+   "gex_vol": 78011252.36,
+   "gex_vol_per_1pct": 780112.52
   },
   "put_wall": {
    "strike": 9795.05,
-   "gex_vol": -86631549.18,
-   "gex_vol_per_1pct": -866315.49
+   "gex_vol": -86631749.63,
+   "gex_vol_per_1pct": -866317.5
   },
   "top_call_oi": [
    {
@@ -112,9 +112,9 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00021567,
    "put_gamma": 0.00021648,
-   "gex_oi": -12249008.4531,
+   "gex_oi": -12249025.2292,
    "gex_vol": 0.0,
-   "gex_oi_per_1pct": -122490.0845,
+   "gex_oi_per_1pct": -122490.2523,
    "gex_vol_per_1pct": 0.0,
    "in_band": true
   },
@@ -130,10 +130,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00023659,
    "put_gamma": 0.000248,
-   "gex_oi": -203230254.6848,
-   "gex_vol": -55162497.7002,
-   "gex_oi_per_1pct": -2032302.5468,
-   "gex_vol_per_1pct": -551624.977,
+   "gex_oi": -203230598.8013,
+   "gex_vol": -55162591.1032,
+   "gex_oi_per_1pct": -2032305.988,
+   "gex_vol_per_1pct": -551625.911,
    "in_band": true
   },
   {
@@ -142,16 +142,16 @@
    "put_oi": 97,
    "call_volume": 0,
    "put_volume": 55,
-   "call_iv": 0.1921,
+   "call_iv": 0.1922,
    "put_iv": 0.1617,
    "call_iv_fallback": false,
    "put_iv_fallback": false,
    "call_gamma": 0.00026032,
    "put_gamma": 0.00027683,
-   "gex_oi": -52391461.095,
-   "gex_vol": -29706498.559,
-   "gex_oi_per_1pct": -523914.611,
-   "gex_vol_per_1pct": -297064.9856,
+   "gex_oi": -52391541.1226,
+   "gex_vol": -29706543.9355,
+   "gex_oi_per_1pct": -523915.4112,
+   "gex_vol_per_1pct": -297065.4394,
    "in_band": true
   },
   {
@@ -166,10 +166,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00028711,
    "put_gamma": 0.0003051,
-   "gex_oi": -78577632.6969,
-   "gex_vol": -39884101.4446,
-   "gex_oi_per_1pct": -785776.327,
-   "gex_vol_per_1pct": -398841.0144,
+   "gex_oi": -78577758.9418,
+   "gex_vol": -39884165.5235,
+   "gex_oi_per_1pct": -785777.5894,
+   "gex_vol_per_1pct": -398841.6552,
    "in_band": true
   },
   {
@@ -184,10 +184,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00031677,
    "put_gamma": 0.00034496,
-   "gex_oi": -84130877.987,
-   "gex_vol": -41055868.4576,
-   "gex_oi_per_1pct": -841308.7799,
-   "gex_vol_per_1pct": -410558.6846,
+   "gex_oi": -84131030.9987,
+   "gex_vol": -41055943.1274,
+   "gex_oi_per_1pct": -841310.31,
+   "gex_vol_per_1pct": -410559.4313,
    "in_band": true
   },
   {
@@ -202,10 +202,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00034976,
    "put_gamma": 0.00038035,
-   "gex_oi": -60109508.3251,
-   "gex_vol": -22262780.8612,
-   "gex_oi_per_1pct": -601095.0833,
-   "gex_vol_per_1pct": -222627.8086,
+   "gex_oi": -60109637.9087,
+   "gex_vol": -22262828.8551,
+   "gex_oi_per_1pct": -601096.3791,
+   "gex_vol_per_1pct": -222628.2886,
    "in_band": true
   },
   {
@@ -220,10 +220,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00038532,
    "put_gamma": 0.00043145,
-   "gex_oi": -66502465.3639,
-   "gex_vol": -15152460.4627,
-   "gex_oi_per_1pct": -665024.6536,
-   "gex_vol_per_1pct": -151524.6046,
+   "gex_oi": -66502585.3297,
+   "gex_vol": -15152487.7967,
+   "gex_oi_per_1pct": -665025.8533,
+   "gex_vol_per_1pct": -151524.878,
    "in_band": true
   },
   {
@@ -238,10 +238,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00048575,
    "put_gamma": 0.00045046,
-   "gex_oi": -30384301.9518,
-   "gex_vol": -54061559.2627,
-   "gex_oi_per_1pct": -303843.0195,
-   "gex_vol_per_1pct": -540615.5926,
+   "gex_oi": -30384342.6132,
+   "gex_vol": -54061648.1576,
+   "gex_oi_per_1pct": -303843.4261,
+   "gex_vol_per_1pct": -540616.4816,
    "in_band": true
   },
   {
@@ -256,10 +256,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00045941,
    "put_gamma": 0.00050745,
-   "gex_oi": -25050515.4833,
-   "gex_vol": -53464216.7643,
-   "gex_oi_per_1pct": -250505.1548,
-   "gex_vol_per_1pct": -534642.1676,
+   "gex_oi": -25050510.4657,
+   "gex_vol": -53464308.9089,
+   "gex_oi_per_1pct": -250505.1047,
+   "gex_vol_per_1pct": -534643.0891,
    "in_band": true
   },
   {
@@ -268,16 +268,16 @@
    "put_oi": 129,
    "call_volume": 13,
    "put_volume": 67,
-   "call_iv": 0.1193,
+   "call_iv": 0.1194,
    "put_iv": 0.085,
    "call_iv_fallback": false,
    "put_iv_fallback": false,
-   "call_gamma": 0.00055054,
+   "call_gamma": 0.00055055,
    "put_gamma": 0.00076786,
-   "gex_oi": -107330176.9441,
-   "gex_vol": -86413051.417,
-   "gex_oi_per_1pct": -1073301.7694,
-   "gex_vol_per_1pct": -864130.5142,
+   "gex_oi": -107330420.0057,
+   "gex_vol": -86413251.6332,
+   "gex_oi_per_1pct": -1073304.2001,
+   "gex_vol_per_1pct": -864132.5163,
    "in_band": true
   },
   {
@@ -292,10 +292,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00056677,
    "put_gamma": 0.0005329,
-   "gex_oi": -21367251.9831,
-   "gex_vol": -15199556.6795,
-   "gex_oi_per_1pct": -213672.5198,
-   "gex_vol_per_1pct": -151995.5668,
+   "gex_oi": -21367199.5366,
+   "gex_vol": -15199574.6413,
+   "gex_oi_per_1pct": -213671.9954,
+   "gex_vol_per_1pct": -151995.7464,
    "in_band": true
   },
   {
@@ -308,12 +308,12 @@
    "put_iv": 0.1186,
    "call_iv_fallback": false,
    "put_iv_fallback": false,
-   "call_gamma": 0.00058154,
-   "put_gamma": 0.00055477,
-   "gex_oi": -33250435.0905,
-   "gex_vol": 66906802.7739,
-   "gex_oi_per_1pct": -332504.3509,
-   "gex_vol_per_1pct": 669068.0277,
+   "call_gamma": 0.00058155,
+   "put_gamma": 0.00055478,
+   "gex_oi": -33250580.6443,
+   "gex_vol": 66906945.8171,
+   "gex_oi_per_1pct": -332505.8064,
+   "gex_vol_per_1pct": 669069.4582,
    "in_band": true
   },
   {
@@ -328,10 +328,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.0005134,
    "put_gamma": 0.00051734,
-   "gex_oi": 83605300.2983,
-   "gex_vol": 34011735.647,
-   "gex_oi_per_1pct": 836053.003,
-   "gex_vol_per_1pct": 340117.3565,
+   "gex_oi": 83605503.8103,
+   "gex_vol": 34011811.3626,
+   "gex_oi_per_1pct": 836055.0381,
+   "gex_vol_per_1pct": 340118.1136,
    "in_band": true
   },
   {
@@ -346,10 +346,10 @@
    "put_iv_fallback": false,
    "call_gamma": 0.00045052,
    "put_gamma": 0.00047214,
-   "gex_oi": 72865866.2912,
-   "gex_vol": 6153017.5385,
-   "gex_oi_per_1pct": 728658.6629,
-   "gex_vol_per_1pct": 61530.1754,
+   "gex_oi": 72866171.4674,
+   "gex_vol": 6153027.7227,
+   "gex_oi_per_1pct": 728661.7147,
+   "gex_vol_per_1pct": 61530.2772,
    "in_band": true
   },
   {
@@ -364,10 +364,10 @@
    "put_iv_fallback": true,
    "call_gamma": 0.00035628,
    "put_gamma": 0.00036218,
-   "gex_oi": 74763231.6203,
-   "gex_vol": 26415020.091,
-   "gex_oi_per_1pct": 747632.3162,
-   "gex_vol_per_1pct": 264150.2009,
+   "gex_oi": 74763502.6495,
+   "gex_vol": 26415059.552,
+   "gex_oi_per_1pct": 747635.0265,
+   "gex_vol_per_1pct": 264150.5955,
    "in_band": true
   },
   {
@@ -377,15 +377,15 @@
    "call_volume": 36,
    "put_volume": 10,
    "call_iv": 0.1286,
-   "put_iv": 0.1376,
+   "put_iv": 0.1377,
    "call_iv_fallback": false,
    "put_iv_fallback": false,
    "call_gamma": 0.00027891,
-   "put_gamma": 0.00028848,
-   "gex_oi": 54835755.2368,
-   "gex_vol": 13962378.7065,
-   "gex_oi_per_1pct": 548357.5524,
-   "gex_vol_per_1pct": 139623.7871,
+   "put_gamma": 0.00028847,
+   "gex_oi": 54836241.8381,
+   "gex_vol": 13962512.1513,
+   "gex_oi_per_1pct": 548362.4184,
+   "gex_vol_per_1pct": 139625.1215,
    "in_band": true
   },
   {
@@ -399,11 +399,11 @@
    "call_iv_fallback": false,
    "put_iv_fallback": true,
    "call_gamma": 0.00021607,
-   "put_gamma": 0.0002259,
-   "gex_oi": 82917830.6279,
-   "gex_vol": 29089265.9484,
-   "gex_oi_per_1pct": 829178.3063,
-   "gex_vol_per_1pct": 290892.6595,
+   "put_gamma": 0.00022589,
+   "gex_oi": 82918046.2666,
+   "gex_vol": 29089304.6955,
+   "gex_oi_per_1pct": 829180.4627,
+   "gex_vol_per_1pct": 290893.047,
    "in_band": false
   },
   {
@@ -412,16 +412,16 @@
    "put_oi": 2,
    "call_volume": 15,
    "put_volume": 0,
-   "call_iv": 0.1427,
-   "put_iv": 0.1427,
+   "call_iv": 0.1428,
+   "put_iv": 0.1428,
    "call_iv_fallback": false,
    "put_iv_fallback": true,
    "call_gamma": 0.00017178,
-   "put_gamma": 0.00018117,
-   "gex_oi": 57945998.74,
-   "gex_vol": 5027395.4382,
-   "gex_oi_per_1pct": 579459.9874,
-   "gex_vol_per_1pct": 50273.9544,
+   "put_gamma": 0.00018116,
+   "gex_oi": 57946102.189,
+   "gex_vol": 5027401.0037,
+   "gex_oi_per_1pct": 579461.0219,
+   "gex_vol_per_1pct": 50274.01,
    "in_band": false
   },
   {
@@ -435,11 +435,11 @@
    "call_iv_fallback": false,
    "put_iv_fallback": true,
    "call_gamma": 0.0001365,
-   "put_gamma": 0.00014513,
-   "gex_oi": 153139928.8618,
-   "gex_vol": 17045139.9081,
-   "gex_oi_per_1pct": 1531399.2886,
-   "gex_vol_per_1pct": 170451.3991,
+   "put_gamma": 0.00014512,
+   "gex_oi": 153140072.0444,
+   "gex_vol": 17045155.8449,
+   "gex_oi_per_1pct": 1531400.7204,
+   "gex_vol_per_1pct": 170451.5584,
    "in_band": false
   }
  ],
@@ -449,7 +449,7 @@
   "Zero Gamma(Gamma Flip)= GEX by Volume 样条的过零点,取位于 Major Negative 与 Major Positive 之间的那个;OI 口径另有 zero_gamma_oi",
   "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
   "只纳入现价 ±10% 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
-  "IV 由买一/卖一中价经美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
+  "IV 由买一/卖一中价反推,并按交易所行权方式自动选择模型:美式(A)=LR 树含提前行权,欧式(E)=同树不含提前行权(等价 Black-76);无有效报价的档位用邻近行权价 IV 填充",
   "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议"
  ]
 }
