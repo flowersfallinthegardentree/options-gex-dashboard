@@ -1,10 +1,64 @@
 {
  "symbols": [
   {
-   "id": "v",
-   "label": "PVC 聚氯乙烯",
+   "id": "CF",
+   "label": "棉花",
    "kind": "futures",
-   "code": "v2701"
+   "code": "CF701"
+  },
+  {
+   "id": "SR",
+   "label": "白糖",
+   "kind": "futures",
+   "code": "SR701"
+  },
+  {
+   "id": "si",
+   "label": "工业硅",
+   "kind": "futures",
+   "code": "si2701"
+  },
+  {
+   "id": "ps",
+   "label": "多晶硅",
+   "kind": "futures",
+   "code": "ps2701"
+  },
+  {
+   "id": "a",
+   "label": "豆一",
+   "kind": "futures",
+   "code": "a2701"
+  },
+  {
+   "id": "SH",
+   "label": "烧碱",
+   "kind": "futures",
+   "code": "SH701"
+  },
+  {
+   "id": "sc",
+   "label": "原油",
+   "kind": "futures",
+   "code": "sc2701"
+  },
+  {
+   "id": "cs",
+   "label": "玉米淀粉",
+   "kind": "futures",
+   "code": "cs2701"
+  },
+  {
+   "id": "jm",
+   "label": "焦煤",
+   "kind": "futures",
+   "code": "jm2701"
+  },
+  {
+   "id": "jd",
+   "label": "鸡蛋",
+   "kind": "futures",
+   "code": "jd2701"
   },
   {
    "id": "m",
@@ -13,16 +67,28 @@
    "code": "m2701"
   },
   {
+   "id": "SA",
+   "label": "纯碱",
+   "kind": "futures",
+   "code": "SA701"
+  },
+  {
+   "id": "UR",
+   "label": "尿素",
+   "kind": "futures",
+   "code": "UR701"
+  },
+  {
    "id": "c",
    "label": "玉米",
    "kind": "futures",
    "code": "c2703"
   },
   {
-   "id": "SR",
-   "label": "白糖",
+   "id": "FG",
+   "label": "玻璃",
    "kind": "futures",
-   "code": "SR701"
+   "code": "FG701"
   },
   {
    "id": "MA",
@@ -37,40 +103,58 @@
    "code": "TA701"
   },
   {
-   "id": "SA",
-   "label": "纯碱",
+   "id": "cu",
+   "label": "沪铜",
    "kind": "futures",
-   "code": "SA701"
+   "code": "cu2701"
   },
   {
-   "id": "RM",
-   "label": "菜粕",
+   "id": "SO",
+   "label": "葵花籽油",
    "kind": "futures",
-   "code": "RM703"
+   "code": "SO705"
   },
   {
-   "id": "rb",
-   "label": "螺纹钢",
+   "id": "OI",
+   "label": "菜油",
    "kind": "futures",
-   "code": "rb2705"
+   "code": "OI701"
   },
   {
-   "id": "i",
-   "label": "铁矿石",
+   "id": "b",
+   "label": "豆二",
    "kind": "futures",
-   "code": "i2705"
+   "code": "b2701"
   },
   {
-   "id": "p",
-   "label": "棕榈油",
+   "id": "j",
+   "label": "焦炭",
    "kind": "futures",
-   "code": "p2705"
+   "code": "j2701"
   },
   {
-   "id": "jd",
-   "label": "鸡蛋",
+   "id": "fu",
+   "label": "燃油",
    "kind": "futures",
-   "code": "jd2701"
+   "code": "fu2701"
+  },
+  {
+   "id": "zn",
+   "label": "沪锌",
+   "kind": "futures",
+   "code": "zn2701"
+  },
+  {
+   "id": "v",
+   "label": "PVC 聚氯乙烯",
+   "kind": "futures",
+   "code": "v2701"
+  },
+  {
+   "id": "eg",
+   "label": "乙二醇",
+   "kind": "futures",
+   "code": "eg2701"
   },
   {
    "id": "IO",
