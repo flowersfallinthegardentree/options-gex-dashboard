@@ -95,14 +95,18 @@ def _peizer_pratt(z, n):
     return 0.5 + np.sign(z) * 0.5 * np.sqrt(1.0 - np.exp(-np.minimum(a, 700.0)))
 
 
-def american_price_vec(F, K, T, r, sigma, cp, N, method="lr"):
-    """向量化美式期权定价:LR 树(平滑收敛)或 CRR 树;期货标的(漂移 0)+ 提前行权"""
+def american_price_vec(F, K, T, r, sigma, cp, N, method="lr", euro=None):
+    """LR 树(平滑收敛)或 CRR 树定价;期货标的(漂移 0)。
+    euro: 可选 bool 数组——True=欧式(不提前行权,等价 Black-76);None=全部按美式"""
     F = np.asarray(F, dtype=float)
     K = np.asarray(K, dtype=float)
     sigma = np.asarray(sigma, dtype=float)
     cp = np.asarray(cp, dtype=float)
     if T <= 0:
         return np.maximum(cp * (F - K), 0.0)
+    am = None
+    if euro is not None:
+        am = (~np.asarray(euro, dtype=bool))[:, None]  # 美式标志(广播到节点列)
     dt = T / N
     if method == "crr":
         u = np.exp(sigma * math.sqrt(dt))
@@ -119,36 +123,39 @@ def american_price_vec(F, K, T, r, sigma, cp, N, method="lr"):
         F_node = F[:, None] * (u[:, None] ** (level - jl)) * (d[:, None] ** jl)
         exercise = np.maximum(cp[:, None] * (F_node - K[:, None]), 0.0)
         hold = disc * (p[:, None] * V[:, :-1] + (1.0 - p[:, None]) * V[:, 1:])
-        V = np.maximum(exercise, hold)
+        if am is None:
+            V = np.maximum(exercise, hold)
+        else:
+            V = np.where(am, np.maximum(exercise, hold), hold)  # 欧式合约不提前行权
     return V[:, 0]
 
 
-def american_iv_vec(price, F, K, T, r, cp, N=AM_N_IV):
-    """向量化二分反推美式 IV;无效项返回 NaN"""
+def american_iv_vec(price, F, K, T, r, cp, N=AM_N_IV, euro=None):
+    """向量化二分反推 IV(美式/欧式按 euro 标志);无效项返回 NaN"""
     price = np.asarray(price, dtype=float)
     intrinsic = np.maximum(cp * (F - K), 0.0)
     lo = np.full(F.shape, 1e-4)
     hi = np.full(F.shape, 5.0)
     ok = np.isfinite(price) & (price > intrinsic + 1e-9)
-    ok &= price < american_price_vec(F, K, T, r, hi, cp, N) - 1e-12  # σ=500% 也达不到 → 无解
+    ok &= price < american_price_vec(F, K, T, r, hi, cp, N, euro=euro) - 1e-12  # σ=500% 也达不到 → 无解
     sigma = 0.5 * (lo + hi)
     for _ in range(45):
-        pv = american_price_vec(F, K, T, r, sigma, cp, N)
+        pv = american_price_vec(F, K, T, r, sigma, cp, N, euro=euro)
         too_low = pv < price
         lo = np.where(too_low, sigma, lo)
         hi = np.where(too_low, hi, sigma)
         sigma = 0.5 * (lo + hi)
-    pv = american_price_vec(F, K, T, r, sigma, cp, N)
+    pv = american_price_vec(F, K, T, r, sigma, cp, N, euro=euro)
     ok &= np.abs(pv - price) <= np.maximum(price * 1e-4, 1e-4)
     return np.where(ok, sigma, np.nan)
 
 
-def american_gamma_vec(F, K, T, r, sigma, cp, N=AM_N_G, h_rel=0.005):
-    """LR 树定价 + 中心差分求 Gamma:d²V/dF²"""
+def american_gamma_vec(F, K, T, r, sigma, cp, N=AM_N_G, h_rel=0.005, euro=None):
+    """树定价 + 中心差分求 Gamma:d²V/dF²(美式/欧式按 euro 标志)"""
     h = F * h_rel
-    p_hi = american_price_vec(F + h, K, T, r, sigma, cp, N)
-    p_lo = american_price_vec(F - h, K, T, r, sigma, cp, N)
-    p0 = american_price_vec(F, K, T, r, sigma, cp, N)
+    p_hi = american_price_vec(F + h, K, T, r, sigma, cp, N, euro=euro)
+    p_lo = american_price_vec(F - h, K, T, r, sigma, cp, N, euro=euro)
+    p0 = american_price_vec(F, K, T, r, sigma, cp, N, euro=euro)
     return (p_hi - 2.0 * p0 + p_lo) / (h * h)
 
 
@@ -276,6 +283,7 @@ def fetch():
                 continue
             K = float(q["strike_price"])
             cp = 1.0 if str(q["option_class"]).upper() == "CALL" else -1.0
+            euro = str(q["exercise_type"]).upper() == "E"  # A=美式 E=欧式
             oi = num(q["open_interest"])
             if num(q["expire_datetime"]) > 0:
                 expire_ts = num(q["expire_datetime"])
@@ -286,7 +294,7 @@ def fetch():
             last = num(q["last_price"]) or None
             settle = num(q["settlement"]) or num(q["pre_settlement"]) or None
             price = mid if mid is not None else (last or settle)
-            rows.append({"K": K, "cp": cp, "oi": oi, "vol": num(q["volume"]),
+            rows.append({"K": K, "cp": cp, "euro": euro, "oi": oi, "vol": num(q["volume"]),
                          "bid": bid, "ask": ask, "last": last, "settle": settle,
                          "price": price})
 
@@ -295,12 +303,13 @@ def fetch():
         T = max((expire_ts - now_ts) / (365.0 * 86400.0), 1e-4) if expire_ts else 30 / 365.0
         print(f"到期: {datetime.fromtimestamp(expire_ts).date() if expire_ts else '?'}  T={T:.4f}年")
 
-        # 4) 美式 IV 反推(向量化)+ 兜底填充
+        # 4) 美式/欧式 IV 反推(向量化,按 exercise_type 逐档选模型)+ 兜底填充
         F = np.full(len(rows), S)
         K = np.array([r["K"] for r in rows])
         CP = np.array([r["cp"] for r in rows])
+        EU = np.array([r["euro"] for r in rows], dtype=bool)
         PX = np.array([r["price"] if r["price"] else np.nan for r in rows])
-        iv_arr = american_iv_vec(PX, F, K, T, RISK_FREE, CP)
+        iv_arr = american_iv_vec(PX, F, K, T, RISK_FREE, CP, euro=EU)
         valid_idx = [i for i in range(len(rows)) if math.isfinite(float(iv_arr[i]))]
         for i, r in enumerate(rows):
             iv = float(iv_arr[i])
@@ -317,9 +326,9 @@ def fetch():
         atm = min(rows, key=lambda r: abs(r["K"] - S))
         atm_iv = atm["iv"]
 
-        # 5) 美式 Gamma(同一 LR 树 + 中心差分)
+        # 5) 美式/欧式 Gamma(同一 LR 树 + 中心差分,按 exercise_type 选模型)
         iv_all = np.array([r["iv"] for r in rows])
-        gamma_arr = american_gamma_vec(F, K, T, RISK_FREE, iv_all, CP)
+        gamma_arr = american_gamma_vec(F, K, T, RISK_FREE, iv_all, CP, euro=EU)
         for i, r in enumerate(rows):
             g = float(gamma_arr[i])
             if not math.isfinite(g) or g < 0:
@@ -464,7 +473,7 @@ def fetch():
                 "Zero Gamma(Gamma Flip)= GEX by Volume 样条的过零点,取位于 Major Negative 与 Major Positive 之间的那个;OI 口径另有 zero_gamma_oi",
                 "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
                 "只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
-                "IV 由买一/卖一中价经美式 Leisen-Reimer 二叉树(期货标的 Black-76 框架,支持提前行权)二分反推;无有效报价的档位用邻近行权价 IV 填充",
+                "IV 由买一/卖一中价反推,并按交易所行权方式自动选择模型:美式(A)=LR 树含提前行权,欧式(E)=同树不含提前行权(等价 Black-76);无有效报价的档位用邻近行权价 IV 填充",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
         }
