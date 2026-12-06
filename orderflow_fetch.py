@@ -128,7 +128,7 @@ def main():
                                 np.where((l1 <= b1) & (b1 > 0), -1.0, 0.0))
                 idx = np.clip(np.searchsorted(ut, dts[1:], side="right") - 1, 0, len(ut) - 1)
                 F = up[idx]
-                T = np.maximum((expire_ts - dts[1:]) / (365.0 * 86400.0), 1e-5)
+                T = max((expire_ts - now_ts) / (365.0 * 86400.0), 1e-5)  # 标量 T(日内衰减可忽略)
                 n = len(F)
                 if n == 0:
                     continue
