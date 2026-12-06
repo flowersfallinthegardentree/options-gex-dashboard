@@ -11,7 +11,7 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -28,7 +28,10 @@ USER = os.environ["TQSDK_USER"]
 PASS = os.environ["TQSDK_PASS"]
 RISK_FREE = 0.02
 N_G = 100          # orderflow 用树步数(速度优先)
-MAX_TICKS = 8000   # 每合约最多取最近 N 笔
+MAX_TICKS = 4000   # 每合约最多取最近 N 笔
+MIN_OI = 500       # 只统计 OI≥此值的档位(跳过尘埃档)
+SYMBOL_BUDGET = 90  # 每个标的的处理时间上限(秒)
+BJ = timezone(timedelta(hours=8))
 
 
 def wait_for(api, check, budget):
@@ -77,12 +80,12 @@ def main():
             euro = kind == "index"
             und_sym = und["index_symbol"] if kind == "index" else und["symbol"]
             expire_ts = parse_expire(und.get("expire"))
-            # 目标行权价(有 OI 的档位)
+            # 目标行权价(仅 OI≥MIN_OI 的档位)
             targets = {}
             for s in oi["strikes"]:
-                if s["call_oi"] > 0:
+                if s["call_oi"] >= MIN_OI:
                     targets[s["strike"]] = {"c_iv": s.get("call_iv") or 0.2}
-                if s["put_oi"] > 0:
+                if s["put_oi"] >= MIN_OI:
                     targets.setdefault(s["strike"], {})["p_iv"] = s.get("put_iv") or 0.2
             if not targets:
                 continue
@@ -93,18 +96,27 @@ def main():
                 print(f"[skip] {sid}: 无期权合约")
                 continue
             # 标的 tick + 期权 tick
+            t_sym = time.time()
             u_ser = api.get_tick_serial(und_sym, 5000)
             sers = {s: api.get_tick_serial(s, MAX_TICKS) for s in opt_syms}
-            wait_for(api, lambda: len(u_ser) >= 2, 12)
+            wait_for(api, lambda: len(u_ser) >= 2, min(12, SYMBOL_BUDGET))
             time.sleep(1)
             if len(u_ser) < 2 and not any(len(sers[s]) >= 2 for s in sers):
                 print(f"[skip] {sid}: 今日无成交 tick")
                 continue
-            ut = u_ser["datetime"].values.astype(np.float64) / 1e9
-            up = u_ser["last_price"].values.astype(np.float64)
-            if len(ut) < 2:
+            # 只保留北京时间"今日"的 tick(避免周末/跨日回补污染)
+            today_bj = datetime.now(BJ).date()
+            ut_raw = u_ser["datetime"].values.astype(np.float64)
+            keep = np.array([datetime.fromtimestamp(t / 1e9, BJ).date() == today_bj for t in ut_raw])
+            if keep.sum() >= 2:
+                ut = ut_raw[keep] / 1e9
+                up = u_ser["last_price"].values.astype(np.float64)[keep]
+            else:
                 up = np.array([und["price"]])
                 ut = np.array([now_ts])
+            if time.time() - t_sym > SYMBOL_BUDGET:
+                print(f"[skip] {sid}: 超过单标的处理时限")
+                continue
 
             strike_rows = {}
             tot = {"convex": 0.0, "buy": 0.0, "sell": 0.0, "unk": 0.0, "trades": 0}
@@ -115,6 +127,11 @@ def main():
                 cp = cp_of(sym)
                 iv = (targets[K].get("c_iv") if cp > 0 else targets[K].get("p_iv")) or 0.2
                 df = ser.tail(MAX_TICKS)
+                dts_raw = df["datetime"].values.astype(np.float64)
+                mask = np.array([datetime.fromtimestamp(t / 1e9, BJ).date() == today_bj for t in dts_raw])
+                if mask.sum() < 2:
+                    continue
+                df = df.iloc[np.where(mask)[0]]
                 dts = df["datetime"].values.astype(np.float64) / 1e9
                 lasts = df["last_price"].values.astype(np.float64)
                 vols = df["volume"].values.astype(np.float64)
