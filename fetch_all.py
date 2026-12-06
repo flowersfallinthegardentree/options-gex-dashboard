@@ -11,20 +11,37 @@ sys.path.insert(0, str(ROOT))
 
 import fetch_and_calc as fc  # noqa: E402
 
-# 可选标的列表(商品期权 + 股指期权)
+# 可选标的列表:A 档(非常适合)+ B 档(适合)商品期权 + 三大股指期权
 SPECS = [
-    {"id": "v",   "kind": "futures", "label": "PVC 聚氯乙烯"},
-    {"id": "m",   "kind": "futures", "label": "豆粕"},
-    {"id": "c",   "kind": "futures", "label": "玉米"},
-    {"id": "SR",  "kind": "futures", "label": "白糖",  "exchange": "CZCE"},
-    {"id": "MA",  "kind": "futures", "label": "甲醇",  "exchange": "CZCE"},
-    {"id": "TA",  "kind": "futures", "label": "PTA",   "exchange": "CZCE"},
-    {"id": "SA",  "kind": "futures", "label": "纯碱",  "exchange": "CZCE"},
-    {"id": "RM",  "kind": "futures", "label": "菜粕",  "exchange": "CZCE"},
-    {"id": "rb",  "kind": "futures", "label": "螺纹钢", "exchange": "SHFE"},
-    {"id": "i",   "kind": "futures", "label": "铁矿石"},
-    {"id": "p",   "kind": "futures", "label": "棕榈油"},
-    {"id": "jd",  "kind": "futures", "label": "鸡蛋"},
+    # ---- A 档(有效度 ≥45)----
+    {"id": "CF",  "kind": "futures", "label": "棉花",   "exchange": "CZCE"},
+    {"id": "SR",  "kind": "futures", "label": "白糖",   "exchange": "CZCE"},
+    {"id": "si",  "kind": "futures", "label": "工业硅", "exchange": "GFEX"},
+    {"id": "ps",  "kind": "futures", "label": "多晶硅", "exchange": "GFEX"},
+    {"id": "a",   "kind": "futures", "label": "豆一",   "exchange": "DCE"},
+    {"id": "SH",  "kind": "futures", "label": "烧碱",   "exchange": "CZCE"},
+    {"id": "sc",  "kind": "futures", "label": "原油",   "exchange": "INE"},
+    {"id": "cs",  "kind": "futures", "label": "玉米淀粉", "exchange": "DCE"},
+    {"id": "jm",  "kind": "futures", "label": "焦煤",   "exchange": "DCE"},
+    {"id": "jd",  "kind": "futures", "label": "鸡蛋",   "exchange": "DCE"},
+    {"id": "m",   "kind": "futures", "label": "豆粕",   "exchange": "DCE"},
+    {"id": "SA",  "kind": "futures", "label": "纯碱",   "exchange": "CZCE"},
+    # ---- B 档(有效度 30–45)----
+    {"id": "UR",  "kind": "futures", "label": "尿素",   "exchange": "CZCE"},
+    {"id": "c",   "kind": "futures", "label": "玉米",   "exchange": "DCE"},
+    {"id": "FG",  "kind": "futures", "label": "玻璃",   "exchange": "CZCE"},
+    {"id": "MA",  "kind": "futures", "label": "甲醇",   "exchange": "CZCE"},
+    {"id": "TA",  "kind": "futures", "label": "PTA",    "exchange": "CZCE"},
+    {"id": "cu",  "kind": "futures", "label": "沪铜",   "exchange": "SHFE"},
+    {"id": "SO",  "kind": "futures", "label": "葵花籽油", "exchange": "CZCE"},
+    {"id": "OI",  "kind": "futures", "label": "菜油",   "exchange": "CZCE"},
+    {"id": "b",   "kind": "futures", "label": "豆二",   "exchange": "DCE"},
+    {"id": "j",   "kind": "futures", "label": "焦炭",   "exchange": "DCE"},
+    {"id": "fu",  "kind": "futures", "label": "燃油",   "exchange": "SHFE"},
+    {"id": "zn",  "kind": "futures", "label": "沪锌",   "exchange": "SHFE"},
+    {"id": "v",   "kind": "futures", "label": "PVC 聚氯乙烯", "exchange": "DCE"},
+    {"id": "eg",  "kind": "futures", "label": "乙二醇", "exchange": "DCE"},
+    # ---- 股指期权 ----
     {"id": "IO",  "kind": "index", "label": "沪深300股指", "index": "SSE.000300", "sina": "s_sh000300"},
     {"id": "HO",  "kind": "index", "label": "上证50股指",  "index": "SSE.000016", "sina": "s_sh000016"},
     {"id": "MO",  "kind": "index", "label": "中证1000股指", "index": "SSE.000852", "sina": "s_sh000852"},
