@@ -102,7 +102,7 @@ def american_price_vec(F, K, T, r, sigma, cp, N, method="lr", euro=None):
     K = np.asarray(K, dtype=float)
     sigma = np.asarray(sigma, dtype=float)
     cp = np.asarray(cp, dtype=float)
-    if T <= 0:
+    if np.ndim(T) == 0 and T <= 0:
         return np.maximum(cp * (F - K), 0.0)
     am = None
     if euro is not None:
