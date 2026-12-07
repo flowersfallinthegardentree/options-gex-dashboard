@@ -29,7 +29,7 @@
 ## 在线看板
 
 - 部署后访问:`https://<你的用户名>.github.io/<仓库名>/`
-- **单一数据源 `site/data_oi.json`(OI 口径)**,由 `update-oi` 工作流**每日 08:45 盘前(北京时间)**更新一次
+- **单一数据源 `site/data_oi.json`(OI 口径)**,由 `update-oi` 工作流**每日 08:00 盘前(北京时间)**更新一次
 - 看板布局:GEX 柱(OI 口径)置于视图顶部,下方依次为 OI 分布、累计 GEX + Zero Gamma(OI)、IV 微笑与明细表
 - **PVC 现价实时标注**:页面每 5 秒从新浪行情(`nf_` 期货接口,免登录 JSONP)拉取主力合约现价,头部大字号显示,并在 GEX 柱图(白色虚线上指)与累计图(白色三角)标注;新浪接口失败时自动回退到最近一次数据快照价
 - 页面每 5 分钟自动刷新;历史快照(JSONL)保存在 `data/history.jsonl`,由每日 OI 任务追加
@@ -43,7 +43,7 @@
    (快期账户可在 <https://www.shinnytech.com/register-intro/> 免费注册,免费账户即可获取期货与商品期权实时行情。)
 3. **启用 Pages**:`Settings → Pages → Build and deployment → Source = GitHub Actions`。
 4. **触发一次运行**:`Actions → update-data → Run workflow`。首次运行会抓数据、部署页面。
-5. 之后 `update-oi` 工作流自动运行:**每日 08:45(北京时间)盘前**更新 OI 口径并部署(节假日闭市时数据不变,历史不会重复追加)。仓库同时保留了 `update-vol` 之外的全部文件;如需 Vol 口径,历史提交中可找回。
+5. 之后 `update-oi` 工作流自动运行:**每日 08:00(北京时间)盘前**更新 OI 口径并部署(节假日闭市时数据不变,历史不会重复追加)。仓库同时保留了 `update-vol` 之外的全部文件;如需 Vol 口径,历史提交中可找回。
 
 ## 本地运行
 
