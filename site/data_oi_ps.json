@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-07T19:17:09+08:00",
+ "generated_at": "2026-12-07T22:10:22+08:00",
  "product": "PS",
  "exchange": "GFEX",
  "kind": "futures",
@@ -8,6 +8,10 @@
   "code": "ps2701",
   "month": "2701",
   "option_month": "2701",
+  "scope": "main",
+  "months": [
+   "2701"
+  ],
   "price": 32510.0,
   "open_interest": 60090,
   "volume": 42257,
@@ -22,18 +26,18 @@
   "zero_gamma_oi": null,
   "mpos_vol": {
    "strike": 31801.71,
-   "gex_vol": 143361495022.96,
+   "gex_vol": 143361495022.91,
    "gex_vol_per_1pct": 1433614950.23
   },
   "mneg_vol": {
    "strike": 32501.06,
-   "gex_vol": -1191547970572.15,
-   "gex_vol_per_1pct": -11915479705.72
+   "gex_vol": -1191547970572.85,
+   "gex_vol_per_1pct": -11915479705.73
   },
   "mpos_oi": null,
   "mneg_oi": null,
-  "net_gex_vol": -1242302003044.4,
-  "net_gex_vol_per_1pct": -12423020030.44,
+  "net_gex_vol": -1242302003048.71,
+  "net_gex_vol_per_1pct": -12423020030.49,
   "net_gex_oi": 0.0,
   "net_gex_oi_per_1pct": 0.0,
   "gex_sign": "negative",
@@ -41,13 +45,13 @@
   "gamma_flip_distance_pct": -1.61,
   "call_wall": {
    "strike": 31801.71,
-   "gex_vol": 143361495022.96,
+   "gex_vol": 143361495022.91,
    "gex_vol_per_1pct": 1433614950.23
   },
   "put_wall": {
    "strike": 32501.06,
-   "gex_vol": -1191547970572.15,
-   "gex_vol_per_1pct": -11915479705.72
+   "gex_vol": -1191547970572.85,
+   "gex_vol_per_1pct": -11915479705.73
   },
   "top_call_oi": [
    {
@@ -83,6 +87,7 @@
   "put_call_vol_ratio": 0.885,
   "atm_iv": 0.033,
   "dte_days": 0,
+  "nearest_dte_days": 0,
   "risk_free": 0.02,
   "multiplier": 3.0,
   "gex_band_pct": 0.1,
@@ -213,7 +218,7 @@
    "call_gamma": 1.072e-05,
    "put_gamma": 1.072e-05,
    "gex_oi": 0.0,
-   "gex_vol": -146935905.0762,
+   "gex_vol": -146935905.0763,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": -1469359.0508,
    "in_band": true
@@ -231,9 +236,9 @@
    "call_gamma": 1.578e-05,
    "put_gamma": 1.576e-05,
    "gex_oi": 0.0,
-   "gex_vol": -56187171.1327,
+   "gex_vol": -56187171.1415,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": -561871.7113,
+   "gex_vol_per_1pct": -561871.7114,
    "in_band": true
   },
   {
@@ -267,7 +272,7 @@
    "call_gamma": 5.109e-05,
    "put_gamma": 5.109e-05,
    "gex_oi": 0.0,
-   "gex_vol": -1079645062.0351,
+   "gex_vol": -1079645062.0352,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": -10796450.6204,
    "in_band": true
@@ -285,9 +290,9 @@
    "call_gamma": 0.00045291,
    "put_gamma": 0.00016561,
    "gex_oi": 0.0,
-   "gex_vol": -24008947640.5077,
+   "gex_vol": -24008947640.5203,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": -240089476.4051,
+   "gex_vol_per_1pct": -240089476.4052,
    "in_band": true
   },
   {
@@ -303,9 +308,9 @@
    "call_gamma": 0.00569733,
    "put_gamma": 0.00569733,
    "gex_oi": 0.0,
-   "gex_vol": -1191536600612.8958,
+   "gex_vol": -1191536600613.5918,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": -11915366006.129,
+   "gex_vol_per_1pct": -11915366006.1359,
    "in_band": true
   },
   {
@@ -321,9 +326,9 @@
    "call_gamma": 0.00018293,
    "put_gamma": 0.00048304,
    "gex_oi": 0.0,
-   "gex_vol": -36066274236.5403,
+   "gex_vol": -36066274240.1857,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": -360662742.3654,
+   "gex_vol_per_1pct": -360662742.4019,
    "in_band": true
   },
   {
@@ -339,9 +344,9 @@
    "call_gamma": 5.621e-05,
    "put_gamma": 0.00017086,
    "gex_oi": 0.0,
-   "gex_vol": 4966615268.8559,
+   "gex_vol": 4966615268.9767,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": 49666152.6886,
+   "gex_vol_per_1pct": 49666152.6898,
    "in_band": true
   },
   {
@@ -357,9 +362,9 @@
    "call_gamma": 2.888e-05,
    "put_gamma": 0.00011311,
    "gex_oi": 0.0,
-   "gex_vol": 4232915158.4734,
+   "gex_vol": 4232915158.433,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": 42329151.5847,
+   "gex_vol_per_1pct": 42329151.5843,
    "in_band": true
   },
   {
@@ -375,7 +380,7 @@
    "call_gamma": 1.814e-05,
    "put_gamma": 7.167e-05,
    "gex_oi": 0.0,
-   "gex_vol": 324626044.9017,
+   "gex_vol": 324626044.9016,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": 3246260.449,
    "in_band": true
@@ -393,9 +398,9 @@
    "call_gamma": 1.268e-05,
    "put_gamma": 7.235e-05,
    "gex_oi": 0.0,
-   "gex_vol": 1410262412.2425,
+   "gex_vol": 1410262412.2056,
    "gex_oi_per_1pct": 0.0,
-   "gex_vol_per_1pct": 14102624.1224,
+   "gex_vol_per_1pct": 14102624.1221,
    "in_band": true
   },
   {
@@ -411,7 +416,7 @@
    "call_gamma": 9.49e-06,
    "put_gamma": 9.49e-06,
    "gex_oi": 0.0,
-   "gex_vol": 118395097.9868,
+   "gex_vol": 118395097.9867,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": 1183950.9799,
    "in_band": true
@@ -429,7 +434,7 @@
    "call_gamma": 7.44e-06,
    "put_gamma": 7.44e-06,
    "gex_oi": 0.0,
-   "gex_vol": 123858946.2899,
+   "gex_vol": 123858946.2949,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": 1238589.4629,
    "in_band": false
@@ -465,7 +470,7 @@
    "call_gamma": 5.02e-06,
    "put_gamma": 5.02e-06,
    "gex_oi": 0.0,
-   "gex_vol": 15237201.4661,
+   "gex_vol": 15237201.4668,
    "gex_oi_per_1pct": 0.0,
    "gex_vol_per_1pct": 152372.0147,
    "in_band": false
@@ -982,6 +987,7 @@
   "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
   "只纳入现价 ±10% 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
   "IV 由买一/卖一中价反推,并按交易所行权方式自动选择模型:美式(A)=LR 树含提前行权,欧式(E)=同树不含提前行权(等价 Black-76);无有效报价的档位用邻近行权价 IV 填充",
+  "口径:主力月=主力合约月份期权链;全链=全部到期月期权链(各合约按各自到期日与行权方式定价,全链 ATM IV 取最近到期月平值档)",
   "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议"
  ]
 }

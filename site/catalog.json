@@ -4,7 +4,7 @@
    "id": "CF",
    "label": "棉花",
    "kind": "futures",
-   "code": "CF701"
+   "code": "CF705"
   },
   {
    "id": "SR",
@@ -23,6 +23,12 @@
    "label": "多晶硅",
    "kind": "futures",
    "code": "ps2701"
+  },
+  {
+   "id": "a",
+   "label": "豆一",
+   "kind": "futures",
+   "code": "a2701"
   },
   {
    "id": "SH",
