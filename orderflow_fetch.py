@@ -59,12 +59,13 @@ def parse_expire(iso):
 
 
 def trading_window():
-    """当前交易日窗口(北京时间):昨 21:00–23:59(夜盘,归属今日)+ 今 09:00–15:00"""
-    today = datetime.now(BJ).date()
+    """统计对象=刚结束的完整交易日(锚点=昨日):夜盘(前一日 21:00–23:59)+ 日盘(昨日 09:00–15:00)。
+    凌晨 0 点运行时,昨日 15:00 收盘的交易日已完整,其夜盘在前一日晚间,归属该交易日。"""
+    anchor = datetime.now(BJ).date() - timedelta(days=1)
     def ts(d, h, m, s=0):
         return datetime(d.year, d.month, d.day, h, m, s, tzinfo=BJ).timestamp()
-    yst = today - timedelta(days=1)
-    return (ts(yst, 21, 0), ts(yst, 23, 59, 59), ts(today, 9, 0), ts(today, 15, 0))
+    night_day = anchor - timedelta(days=1)
+    return (ts(night_day, 21, 0), ts(night_day, 23, 59, 59), ts(anchor, 9, 0), ts(anchor, 15, 0))
 
 
 def in_window(t, w):
@@ -133,7 +134,6 @@ def process_symbol(spec, today_str):
             ut = np.array([now_ts])
 
         strike_rows = {}
-        flow = []  # (秒时间戳, 单笔凸性, 单笔GEX)
         tot = {"cvr": 0.0, "gex": 0.0, "call_imb": 0.0, "put_imb": 0.0,
                "buy": 0.0, "sell": 0.0, "unk": 0.0, "big": 0}
         for sym, ser in sers.items():
@@ -171,8 +171,6 @@ def process_symbol(spec, today_str):
             gm = np.where(np.isfinite(gm), gm, 0.0)
             gex_i = dirs * dv * gm * F * F * mult      # 单笔 GEX(元)
             cvr = dirs * dv * gm * F * F * mult        # 单笔凸性(元),γ 恒正
-            for k in range(n):
-                flow.append((dts[1:][big][k], float(cvr[k]), float(gex_i[k])))
             r = strike_rows.setdefault(K, {"strike": K, "convexity": 0.0, "gex": 0.0,
                                            "buy": 0.0, "sell": 0.0, "unk": 0.0})
             r["convexity"] += float(np.sum(cvr))
@@ -190,30 +188,6 @@ def process_symbol(spec, today_str):
             tot["unk"] += float(np.sum(dv[dirs == 0]))
             tot["big"] += int(big.sum())
         tot["gex"] = tot["call_imb"] - tot["put_imb"]   # Net GEX = Call 失衡 − Put 失衡
-
-        # 日内 5 分钟分桶序列(gexbot 式时间轴):每桶 Δ凸性/ΔGEX + 日内累计
-        series = []
-        if flow:
-            flow.sort(key=lambda x: x[0])
-            t0b = math.floor(flow[0][0] / 300) * 300
-            t1b = math.ceil(flow[-1][0] / 300) * 300
-            buckets = {}
-            for t, c, g in flow:
-                b = math.floor(t / 300) * 300
-                bk = buckets.setdefault(b, {"cvr": 0.0, "gex": 0.0, "trades": 0})
-                bk["cvr"] += c
-                bk["gex"] += g
-                bk["trades"] += 1
-            cum_c, cum_g = 0.0, 0.0
-            for b in range(int(t0b), int(t1b) + 300, 300):
-                bk = buckets.get(b)
-                dc, dg = bk["cvr"] if bk else 0.0, bk["gex"] if bk else 0.0
-                cum_c += dc
-                cum_g += dg
-                label = datetime.fromtimestamp(b, BJ).strftime("%H:%M")
-                series.append({"t": label, "cvr": round(dc, 2), "gex": round(dg, 2),
-                               "cum_cvr": round(cum_c, 2), "cum_gex": round(cum_g, 2),
-                               "trades": bk["trades"] if bk else 0})
 
         # 历史(保留 28 天)
         out_path = SITE / f"data_of_{sid}.json"
@@ -249,7 +223,6 @@ def process_symbol(spec, today_str):
                          "buy_volume": round(r["buy"], 1), "sell_volume": round(r["sell"], 1),
                          "unclassified_volume": round(r["unk"], 1)}
                         for r in sorted(strike_rows.values(), key=lambda x: x["strike"])],
-            "series": series,
             "history": history,
         }
         tmp = out_path.with_suffix(".tmp")
@@ -265,7 +238,8 @@ def process_symbol(spec, today_str):
 
 def main():
     SITE.mkdir(exist_ok=True)
-    today_str = datetime.now(BJ).strftime("%Y-%m-%d")
+    anchor = datetime.now(BJ).date() - timedelta(days=1)  # 统计对象=刚结束的交易日
+    today_str = anchor.strftime("%Y-%m-%d")
     for spec in SPECS:
         try:
             process_symbol(spec, today_str)
