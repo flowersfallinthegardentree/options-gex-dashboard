@@ -37,6 +37,10 @@
   .cgrn { color: var(--green); } .cred { color: var(--red); }
   .symsel { background: #16233f; color: var(--text); border: 1px solid var(--border);
     border-radius: 5px; padding: 2px 6px; font-size: 12px; margin-top: 3px; max-width: 100%; }
+  .scopetg { font-size: 12px; color: var(--dim); margin-top: 3px; }
+  .scbtn { background: #16233f; color: var(--dim); border: 1px solid var(--border);
+    border-radius: 5px; padding: 1px 8px; font-size: 12px; cursor: pointer; margin-left: 2px; }
+  .scbtn.on { background: #1e3a5f; color: var(--blue); border-color: var(--blue); }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 12px; }
   .full { grid-column: 1 / -1; }
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
@@ -86,8 +90,8 @@ function load() {
     .then(cat => {
       state.catalog = cat.symbols || [];
       loadGroups();
-      const ids = state.groups.map(g => g.id);
-      return Promise.all(ids.map(id => loadSymbol(id).then(() => loadOf(id))));
+      const ids = state.groups.map(g => g);
+      return Promise.all(ids.map(g => loadSymbol(g.id, g.scope).then(() => loadOf(g.id))));
     })
     .then(() => render())
     .catch(e => {
@@ -96,11 +100,15 @@ function load() {
     });
 }
 
-function loadSymbol(id) {
-  if (state.cache[id]) return Promise.resolve(state.cache[id]);
-  return fetch("data_oi_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
+function cacheKey(g) { return g.id + "|" + (g.scope || "main"); }
+
+function loadSymbol(id, scope) {
+  const key = id + "|" + (scope || "main");
+  if (state.cache[key]) return Promise.resolve(state.cache[key]);
+  const url = "data_oi_" + id + ((scope === "all") ? "_all" : "") + ".json?ts=" + Date.now();
+  return fetch(url, { cache: "no-store" })
     .then(r => { if (!r.ok) throw new Error(id + " " + r.status); return r.json(); })
-    .then(d => { state.cache[id] = d; return d; });
+    .then(d => { state.cache[key] = d; return d; });
 }
 
 function loadOf(id) {
@@ -116,24 +124,39 @@ function loadGroups() {
     if (Array.isArray(raw) && raw.length > 0) {
       const ids = state.catalog.map(s => s.id);
       state.groups = raw.slice(0, MAX_GROUPS)
-        .map(id => ids.includes(id) ? { id } : null)
+        .map(x => {
+          if (typeof x === "string") return ids.includes(x) ? { id: x, scope: "main" } : null;
+          return ids.includes(x.id) ? { id: x.id, scope: x.scope === "all" ? "all" : "main" } : null;
+        })
         .filter(Boolean);
     }
   } catch (e) { state.groups = []; }
   if (state.groups.length === 0 && state.catalog.length > 0) {
-    state.groups = [{ id: state.catalog[0].id }];
+    state.groups = [{ id: state.catalog[0].id, scope: "main" }];
   }
 }
 
 function saveGroups() {
-  try { localStorage.setItem("groupIds", JSON.stringify(state.groups.map(g => g.id))); } catch (e) {}
+  try { localStorage.setItem("groupIds", JSON.stringify(state.groups)); } catch (e) {}
+}
+
+function setScope(i, s) {
+  if (!state.groups[i] || state.groups[i].scope === s) return;
+  state.groups[i].scope = s;
+  saveGroups();
+  loadSymbol(state.groups[i].id, s).then(render).catch(e => {
+    setMsg("加载 " + state.groups[i].id + "(" + (s === "all" ? "全链" : "主力月") + ") 失败:" + e.message);
+    state.groups[i].scope = s === "all" ? "main" : "all";
+    saveGroups();
+    render();
+  });
 }
 
 function addGroup() {
   if (state.groups.length >= MAX_GROUPS || !state.catalog.length) return;
-  state.groups.push({ id: state.catalog[0].id });
+  state.groups.push({ id: state.catalog[0].id, scope: "main" });
   saveGroups();
-  loadSymbol(state.groups[state.groups.length - 1].id).then(render);
+  loadSymbol(state.groups[state.groups.length - 1].id, "main").then(render);
 }
 
 function removeGroup(i) {
@@ -146,9 +169,10 @@ function removeGroup(i) {
 function pickSymbol(sel, i) {
   const id = sel.value;
   if (state.groups[i] && state.groups[i].id === id) return;
-  state.groups[i] = { id };
+  const scope = state.groups[i].scope || "main";
+  state.groups[i] = { id, scope };
   saveGroups();
-  loadSymbol(id).then(render).catch(e => {
+  loadSymbol(id, scope).then(render).catch(e => {
     setMsg("加载 " + id + " 失败:" + e.message + ",已保持原标的");
     render();
   });
@@ -204,6 +228,10 @@ function render() {
     const opts = state.catalog.map(s =>
       `<option value="${s.id}" ${s.id === state.groups[idx].id ? "selected" : ""}>${s.label}</option>`).join("");
     const sel = `<select class="symsel" onchange="pickSymbol(this, ${idx})">${opts}</select>`;
+    const cur = state.groups[idx].scope || "main";
+    const scopes = `<span class="scopetg">口径:
+      <button class="scbtn ${cur === "main" ? "on" : ""}" onclick="setScope(${idx}, 'main')">主力月</button>
+      <button class="scbtn ${cur === "all" ? "on" : ""}" onclick="setScope(${idx}, 'all')">全链</button></span>`;
     const priceCell = idx === 0
       ? `<div class="kpi"><div class="label">现货价格(实时)</div>
            <div class="value" style="color:#fff"><span class="lvx">${fmt(state.livePx, 1)}</span></div>
@@ -216,7 +244,7 @@ function render() {
     <div class="kpis">
       <div class="kpi"><div class="label">标的/主力合约</div>
         <div class="value blue">${uu.code}</div>
-        <div class="extra">${sel} 数据价 ${fmt(uu.price, 2)} · OI ${fmt(uu.open_interest)}</div></div>
+        <div class="extra">${sel} ${scopes} 数据价 ${fmt(uu.price, 2)} · OI ${fmt(uu.open_interest)}</div></div>
       <div class="kpi"><div class="label">Net GEX(OI / 1% · 每日)</div>
         <div class="value ${gx >= 0 ? "pos" : "neg"}">${signed(gx, 0)}</div>
         <div class="extra">${gx >= 0 ? "正伽马区 · 阻力/减速" : "负伽马区 · 加速/支撑"} · ±${(mm.gex_band_pct * 100).toFixed(0)}% · 乘数 ${mm.multiplier}</div></div>
@@ -248,29 +276,29 @@ function render() {
     return `
     <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
     <div class="grid pgrid" id="pcharts${idx}" style="display:none">
-      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
+      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · ${state.groups[idx].scope === "all" ? "全链" : "主力月"}</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
       <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
       <div class="panel"><h2>Orderflow 净凸性 / 净 GEX(每日 00:05 · 单日大单 &gt;100 手 · 保留 28 天)${ofBadges}</h2>${ofBody}</div>
     </div>`;
   };
 
-  const g0 = state.cache[state.groups[0].id];
+  const g0 = state.cache[cacheKey(state.groups[0])];
   document.getElementById("main").innerHTML = `
   ${state.groups.map((grp, i) => {
-      const g = state.cache[grp.id];
+      const g = state.cache[cacheKey(grp)];
       return g ? kpiGroup(g, i) + chartSection(i) : "";
     }).join("")}
   ${state.groups.length < MAX_GROUPS ? '<div class="ctrl"><span class="addbtn" onclick="addGroup()">＋ 添加分析标的</span></div>' : ""}
   ${g0 ? `<div class="foot">
     ${g0.notes.filter(n => !/Vol 口径|GEX by Volume/.test(n)).map(n => "· " + n).join("<br>")}<br>
-    OI 快照 ${g0.generated_at}(北京时间) · 期权链 ${g0.underlying.month}(主力/活跃月) · 标的到期 ${g0.underlying.expire} · 无风险利率 ${(g0.metrics.risk_free * 100).toFixed(1)}%
+    OI 快照 ${g0.generated_at}(北京时间) · 期权链 ${g0.underlying.scope === "all" ? "全链(" + (g0.underlying.months || []).length + " 个到期月)" : g0.underlying.month + "(主力月)"} · 标的到期 ${g0.underlying.expire} · 无风险利率 ${(g0.metrics.risk_free * 100).toFixed(1)}%
   </div>` : ""}`;
 
   if (g0) document.getElementById("tsOi").textContent = g0.generated_at;
 
   state.groups.forEach((grp, i) => {
-    const g = state.cache[grp.id];
+    const g = state.cache[cacheKey(grp)];
     if (g) mkGroupCharts(g, i);
   });
   try {
@@ -397,7 +425,7 @@ function updateLiveUI() {
 
 // ---------- 新浪实时行情:期货(nf_)或指数(s_) ----------
 function liveQuote() {
-  const g0 = state.groups[0] && state.cache[state.groups[0].id];
+  const g0 = state.groups[0] && state.cache[cacheKey(state.groups[0])];
   if (!g0) return;
   const sina = g0.underlying.sina;
   const code = sina || ("nf_" + (g0.underlying.code || "").toUpperCase());
