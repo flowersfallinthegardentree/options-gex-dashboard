@@ -2,8 +2,8 @@ name: update-oi
 
 on:
   schedule:
-    # 北京时间 08:45(UTC 00:45),周一至周五:OI 口径每日盘前更新一次
-    - cron: "45 0 * * 1-5"
+    # 北京时间 08:00(UTC 00:00),周一至周五:OI 口径每日盘前更新一次
+    - cron: "0 0 * * 1-5"
   workflow_dispatch:
 
 permissions:
