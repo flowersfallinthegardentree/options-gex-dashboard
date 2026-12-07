@@ -173,7 +173,7 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx, "cOf" + idx, "cOfG" + idx, "cOfH" + idx];
+const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx, "cOf" + idx, "cOfG" + idx];
 
 function togglePanels(idx) {
   const el = document.getElementById("pcharts" + idx);
@@ -243,15 +243,15 @@ function render() {
       ? `<span class="badge ${of.metrics.net_convexity >= 0 ? "b-pos" : "b-neg"}">净凸性 ${signed(of.metrics.net_convexity / 1e6, 1)}M</span>
          <span class="badge ${of.metrics.net_gex >= 0 ? "b-pos" : "b-neg"}">净GEX ${signed(of.metrics.net_gex / 1e6, 1)}M</span>` : "";
     const ofBody = hasOf
-      ? `<canvas id="cOf${idx}"></canvas><canvas id="cOfG${idx}" style="margin-top:10px"></canvas><canvas id="cOfH${idx}" style="margin-top:10px;max-height:100px"></canvas>`
-      : `<div style="color:var(--dim);font-size:12px;padding:14px 0">暂无 Orderflow 数据(每日 15:45 统计当日大单 &gt;100 手,保留 28 天)</div>`;
+      ? `<canvas id="cOf${idx}"></canvas><canvas id="cOfG${idx}" style="margin-top:10px"></canvas>`
+      : `<div style="color:var(--dim);font-size:12px;padding:14px 0">暂无 Orderflow 数据(每日 00:05 更新,统计刚收盘交易日,保留 28 天)</div>`;
     return `
     <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
     <div class="grid pgrid" id="pcharts${idx}" style="display:none">
       <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
       <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
-      <div class="panel"><h2>Orderflow(gexbot 口径 · 时间轴 5 分钟桶 · 大单 &gt;100 手)${ofBadges}</h2>${ofBody}</div>
+      <div class="panel"><h2>Orderflow 净凸性 / 净 GEX(每日 00:05 · 单日大单 &gt;100 手 · 保留 28 天)${ofBadges}</h2>${ofBody}</div>
     </div>`;
   };
 
@@ -342,83 +342,47 @@ function mkGroupCharts(g, idx) {
       interaction: { mode: "nearest", intersect: false },
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
-  // ---- Orderflow(gexbot 口径):时间轴 5 分钟桶 净凸性/净GEX 流量 + 累计 + 28 天历史 ----
+  // ---- Orderflow:28 天每日净凸性 / 净 GEX(绿=正 红=负) ----
   const of = state.ofCache[state.groups[idx].id];
-  if (of && of.series && of.series.length) {
-    const sr = of.series;
+  if (of && of.history && of.history.length) {
+    const hs = of.history;
     const cvrColor = v => v >= 0 ? GREEN + "bb" : RED + "bb";
     mkChart("cOf" + idx, { type: "bar", data: {
       datasets: [
-        { label: "净凸性/5min", data: sr.map(s => ({ x: s.t, y: s.cvr / 1e6 })),
-          backgroundColor: sr.map(s => cvrColor(s.cvr)),
-          borderWidth: 0, barPercentage: 0.95, categoryPercentage: 1.0, order: 2, yAxisID: "y" },
-        { label: "日内累计", data: sr.map(s => ({ x: s.t, y: s.cum_cvr / 1e6 })),
-          type: "line", borderColor: BLUE, borderWidth: 1.5, tension: 0.25, pointRadius: 0, order: 1, yAxisID: "y1" },
+        { label: "净凸性(元)", data: hs.map(h => ({ x: h.date, y: h.net_convexity / 1e6 })),
+          backgroundColor: hs.map(h => cvrColor(h.net_convexity)),
+          borderWidth: 0, barPercentage: 0.8, categoryPercentage: 1.0 },
       ]},
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
           callbacks: {
             title: items => items[0].parsed.x,
             label: item => {
-              const r = sr.find(x => x.t === item.parsed.x) || {};
-              if (item.datasetIndex === 0) return [`Δ净凸性: ${signed(r.cvr / 1e6, 2)}M`, `大单 ${r.trades} 笔`];
-              return [`累计净凸性: ${signed(r.cum_cvr / 1e6, 2)}M`];
+              const h = hs.find(x => x.date === item.parsed.x) || {};
+              return [`净凸性: ${signed(h.net_convexity / 1e6, 2)}M`, `大单 ${fmt(h.big_trades)} 笔`];
             },
           } }) },
         interaction: { mode: "index", intersect: false },
-        scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } },
-                  y: { ticks: { color: DIM } },
-                  y1: { position: "right", ticks: { color: BLUE }, grid: { drawOnChartArea: false } } } } });
+        scales: { x: { ticks: { color: DIM, maxTicksLimit: 14 } },
+                  y: { ticks: { color: DIM } } } } });
     mkChart("cOfG" + idx, { type: "bar", data: {
       datasets: [
-        { label: "净GEX/5min", data: sr.map(s => ({ x: s.t, y: s.gex / 1e6 })),
-          backgroundColor: sr.map(s => cvrColor(s.gex)),
-          borderWidth: 0, barPercentage: 0.95, categoryPercentage: 1.0, order: 2, yAxisID: "y" },
-        { label: "日内累计", data: sr.map(s => ({ x: s.t, y: s.cum_gex / 1e6 })),
-          type: "line", borderColor: AMBER, borderWidth: 1.5, tension: 0.25, pointRadius: 0, order: 1, yAxisID: "y1" },
+        { label: "净GEX(元)", data: hs.map(h => ({ x: h.date, y: h.net_gex / 1e6 })),
+          backgroundColor: hs.map(h => cvrColor(h.net_gex)),
+          borderWidth: 0, barPercentage: 0.8, categoryPercentage: 1.0 },
       ]},
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
           callbacks: {
             title: items => items[0].parsed.x,
             label: item => {
-              const r = sr.find(x => x.t === item.parsed.x) || {};
-              if (item.datasetIndex === 0) return [`Δ净GEX: ${signed(r.gex / 1e6, 2)}M`, `大单 ${r.trades} 笔`];
-              return [`累计净GEX: ${signed(r.cum_gex / 1e6, 2)}M`];
+              const h = hs.find(x => x.date === item.parsed.x) || {};
+              return [`净GEX: ${signed(h.net_gex / 1e6, 2)}M`, `大单 ${fmt(h.big_trades)} 笔`];
             },
           } }) },
         interaction: { mode: "index", intersect: false },
-        scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } },
-                  y: { ticks: { color: DIM } },
-                  y1: { position: "right", ticks: { color: AMBER }, grid: { drawOnChartArea: false } } } } });
-    if (of.history && of.history.length) {
-      const hs = of.history;
-      mkChart("cOfH" + idx, { type: "line", data: {
-        datasets: [
-          { label: "净凸性(28日)", data: hs.map(h => ({ x: h.date, y: h.net_convexity / 1e6 })),
-            borderColor: BLUE, backgroundColor: BLUE, borderWidth: 1.5, tension: 0.25,
-            pointRadius: 3, pointBackgroundColor: hs.map(h => h.net_convexity >= 0 ? GREEN : RED),
-            pointBorderColor: hs.map(h => h.net_convexity >= 0 ? GREEN : RED) },
-          { label: "净GEX(28日)", data: hs.map(h => ({ x: h.date, y: h.net_gex / 1e6 })),
-            borderColor: AMBER, backgroundColor: AMBER, borderWidth: 1.5, tension: 0.25,
-            pointRadius: 3, pointBackgroundColor: hs.map(h => h.net_gex >= 0 ? GREEN : RED),
-            pointBorderColor: hs.map(h => h.net_gex >= 0 ? GREEN : RED) },
-        ]},
-        options: { responsive: true, maintainAspectRatio: false,
-          plugins: { legend: { labels: { color: DIM, boxWidth: 10, font: { size: 10 } } },
-                     tooltip: Object.assign({}, TT, {
-            callbacks: {
-              title: items => items[0].parsed.x,
-              label: item => {
-                const h = hs.find(x => x.date === item.parsed.x) || {};
-                const v = item.datasetIndex === 0 ? h.net_convexity : h.net_gex;
-                return [`${item.dataset.label.replace("(28日)", "")}: ${signed(v / 1e6, 2)}M`,
-                        `大单 ${fmt(h.big_trades)} 笔`];
-              },
-            } }) },
-          scales: { x: { ticks: { color: DIM, maxTicksLimit: 14 } },
-                    y: { ticks: { color: DIM } } } } });
-    }
+        scales: { x: { ticks: { color: DIM, maxTicksLimit: 14 } },
+                  y: { ticks: { color: DIM } } } } });
   }
 }
 
