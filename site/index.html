@@ -251,7 +251,7 @@ function render() {
       <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
       <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
-      <div class="panel"><h2>Orderflow(gexbot 口径 · 大单 &gt;100 手 · 绿=正 红=负)${ofBadges}</h2>${ofBody}</div>
+      <div class="panel"><h2>Orderflow(gexbot 口径 · 时间轴 5 分钟桶 · 大单 &gt;100 手)${ofBadges}</h2>${ofBody}</div>
     </div>`;
   };
 
@@ -342,49 +342,55 @@ function mkGroupCharts(g, idx) {
       interaction: { mode: "nearest", intersect: false },
       scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
                 y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
-  // ---- Orderflow(gexbot 口径):净凸性 / 净GEX 逐档 + 28 天历史 ----
+  // ---- Orderflow(gexbot 口径):时间轴 5 分钟桶 净凸性/净GEX 流量 + 累计 + 28 天历史 ----
   const of = state.ofCache[state.groups[idx].id];
-  if (of && of.strikes.length) {
-    const os = of.strikes;
+  if (of && of.series && of.series.length) {
+    const sr = of.series;
     const cvrColor = v => v >= 0 ? GREEN + "bb" : RED + "bb";
     mkChart("cOf" + idx, { type: "bar", data: {
       datasets: [
-        { label: "净凸性(买+ 卖−)", data: os.map(s => ({ x: s.strike, y: s.convexity / 1e6 })),
-          backgroundColor: os.map(s => cvrColor(s.convexity)),
-          borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
+        { label: "净凸性/5min", data: sr.map(s => ({ x: s.t, y: s.cvr / 1e6 })),
+          backgroundColor: sr.map(s => cvrColor(s.cvr)),
+          borderWidth: 0, barPercentage: 0.95, categoryPercentage: 1.0, order: 2, yAxisID: "y" },
+        { label: "日内累计", data: sr.map(s => ({ x: s.t, y: s.cum_cvr / 1e6 })),
+          type: "line", borderColor: BLUE, borderWidth: 1.5, tension: 0.25, pointRadius: 0, order: 1, yAxisID: "y1" },
       ]},
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
           callbacks: {
-            title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+            title: items => items[0].parsed.x,
             label: item => {
-              const r = os.find(x => x.strike === item.parsed.x) || {};
-              return [`净凸性: ${signed(item.parsed.y, 2)}M`,
-                      `买入量 ${fmt(r.buy_volume)} · 卖出量 ${fmt(r.sell_volume)}`];
+              const r = sr.find(x => x.t === item.parsed.x) || {};
+              if (item.datasetIndex === 0) return [`Δ净凸性: ${signed(r.cvr / 1e6, 2)}M`, `大单 ${r.trades} 笔`];
+              return [`累计净凸性: ${signed(r.cum_cvr / 1e6, 2)}M`];
             },
           } }) },
         interaction: { mode: "index", intersect: false },
-        scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
-                  y: { ticks: { color: DIM } } } } });
+        scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } },
+                  y: { ticks: { color: DIM } },
+                  y1: { position: "right", ticks: { color: BLUE }, grid: { drawOnChartArea: false } } } } });
     mkChart("cOfG" + idx, { type: "bar", data: {
       datasets: [
-        { label: "净GEX(Call失衡 − Put失衡)", data: os.map(s => ({ x: s.strike, y: s.gex / 1e6 })),
-          backgroundColor: os.map(s => cvrColor(s.gex)),
-          borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
+        { label: "净GEX/5min", data: sr.map(s => ({ x: s.t, y: s.gex / 1e6 })),
+          backgroundColor: sr.map(s => cvrColor(s.gex)),
+          borderWidth: 0, barPercentage: 0.95, categoryPercentage: 1.0, order: 2, yAxisID: "y" },
+        { label: "日内累计", data: sr.map(s => ({ x: s.t, y: s.cum_gex / 1e6 })),
+          type: "line", borderColor: AMBER, borderWidth: 1.5, tension: 0.25, pointRadius: 0, order: 1, yAxisID: "y1" },
       ]},
       options: { responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
           callbacks: {
-            title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+            title: items => items[0].parsed.x,
             label: item => {
-              const r = os.find(x => x.strike === item.parsed.x) || {};
-              return [`净GEX: ${signed(item.parsed.y, 2)}M`,
-                      `买入量 ${fmt(r.buy_volume)} · 卖出量 ${fmt(r.sell_volume)}`];
+              const r = sr.find(x => x.t === item.parsed.x) || {};
+              if (item.datasetIndex === 0) return [`Δ净GEX: ${signed(r.gex / 1e6, 2)}M`, `大单 ${r.trades} 笔`];
+              return [`累计净GEX: ${signed(r.cum_gex / 1e6, 2)}M`];
             },
           } }) },
         interaction: { mode: "index", intersect: false },
-        scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
-                  y: { ticks: { color: DIM } } } } });
+        scales: { x: { ticks: { color: DIM, maxTicksLimit: 18 } },
+                  y: { ticks: { color: DIM } },
+                  y1: { position: "right", ticks: { color: AMBER }, grid: { drawOnChartArea: false } } } } });
     if (of.history && of.history.length) {
       const hs = of.history;
       mkChart("cOfH" + idx, { type: "line", data: {
