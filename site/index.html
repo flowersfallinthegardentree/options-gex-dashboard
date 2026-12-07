@@ -230,7 +230,7 @@ function render() {
   const chartSection = (idx) => `
     <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
     <div class="grid pgrid" id="pcharts${idx}" style="display:none">
-      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:45 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
+      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · 北京时间</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
       <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
       <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
     </div>`;
