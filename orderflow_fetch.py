@@ -58,6 +58,19 @@ def parse_expire(iso):
         return time.time() + 30 * 86400
 
 
+def trading_window():
+    """当前交易日窗口(北京时间):昨 21:00–23:59(夜盘,归属今日)+ 今 09:00–15:00"""
+    today = datetime.now(BJ).date()
+    def ts(d, h, m, s=0):
+        return datetime(d.year, d.month, d.day, h, m, s, tzinfo=BJ).timestamp()
+    yst = today - timedelta(days=1)
+    return (ts(yst, 21, 0), ts(yst, 23, 59, 59), ts(today, 9, 0), ts(today, 15, 0))
+
+
+def in_window(t, w):
+    return (w[0] <= t <= w[1]) or (w[2] <= t <= w[3])
+
+
 def strike_of(sym):
     m = re.search(r"[CP](\d+)$", sym.replace("-", ""))
     return float(m.group(1)) if m else None
@@ -109,8 +122,9 @@ def process_symbol(spec, today_str):
             print(f"[skip] {sid}: 今日无成交 tick")
             return None
         today_bj = datetime.now(BJ).date()
+        twin = trading_window()
         ut_raw = u_ser["datetime"].values.astype(np.float64)
-        keep = np.array([datetime.fromtimestamp(t / 1e9, BJ).date() == today_bj for t in ut_raw])
+        keep = np.array([in_window(t / 1e9, twin) for t in ut_raw])
         if keep.sum() >= 2:
             ut = ut_raw[keep] / 1e9
             up = u_ser["last_price"].values.astype(np.float64)[keep]
@@ -119,6 +133,7 @@ def process_symbol(spec, today_str):
             ut = np.array([now_ts])
 
         strike_rows = {}
+        flow = []  # (秒时间戳, 单笔凸性, 单笔GEX)
         tot = {"cvr": 0.0, "gex": 0.0, "call_imb": 0.0, "put_imb": 0.0,
                "buy": 0.0, "sell": 0.0, "unk": 0.0, "big": 0}
         for sym, ser in sers.items():
@@ -129,7 +144,7 @@ def process_symbol(spec, today_str):
             iv = (targets[K].get("c_iv") if cp > 0 else targets[K].get("p_iv")) or 0.2
             df = ser.tail(MAX_TICKS)
             dts_raw = df["datetime"].values.astype(np.float64)
-            mask = np.array([datetime.fromtimestamp(t / 1e9, BJ).date() == today_bj for t in dts_raw])
+            mask = np.array([in_window(t / 1e9, twin) for t in dts_raw])
             if mask.sum() < 2:
                 continue
             df = df.iloc[np.where(mask)[0]]
@@ -156,6 +171,8 @@ def process_symbol(spec, today_str):
             gm = np.where(np.isfinite(gm), gm, 0.0)
             gex_i = dirs * dv * gm * F * F * mult      # 单笔 GEX(元)
             cvr = dirs * dv * gm * F * F * mult        # 单笔凸性(元),γ 恒正
+            for k in range(n):
+                flow.append((dts[1:][big][k], float(cvr[k]), float(gex_i[k])))
             r = strike_rows.setdefault(K, {"strike": K, "convexity": 0.0, "gex": 0.0,
                                            "buy": 0.0, "sell": 0.0, "unk": 0.0})
             r["convexity"] += float(np.sum(cvr))
@@ -173,6 +190,30 @@ def process_symbol(spec, today_str):
             tot["unk"] += float(np.sum(dv[dirs == 0]))
             tot["big"] += int(big.sum())
         tot["gex"] = tot["call_imb"] - tot["put_imb"]   # Net GEX = Call 失衡 − Put 失衡
+
+        # 日内 5 分钟分桶序列(gexbot 式时间轴):每桶 Δ凸性/ΔGEX + 日内累计
+        series = []
+        if flow:
+            flow.sort(key=lambda x: x[0])
+            t0b = math.floor(flow[0][0] / 300) * 300
+            t1b = math.ceil(flow[-1][0] / 300) * 300
+            buckets = {}
+            for t, c, g in flow:
+                b = math.floor(t / 300) * 300
+                bk = buckets.setdefault(b, {"cvr": 0.0, "gex": 0.0, "trades": 0})
+                bk["cvr"] += c
+                bk["gex"] += g
+                bk["trades"] += 1
+            cum_c, cum_g = 0.0, 0.0
+            for b in range(int(t0b), int(t1b) + 300, 300):
+                bk = buckets.get(b)
+                dc, dg = bk["cvr"] if bk else 0.0, bk["gex"] if bk else 0.0
+                cum_c += dc
+                cum_g += dg
+                label = datetime.fromtimestamp(b, BJ).strftime("%H:%M")
+                series.append({"t": label, "cvr": round(dc, 2), "gex": round(dg, 2),
+                               "cum_cvr": round(cum_c, 2), "cum_gex": round(cum_g, 2),
+                               "trades": bk["trades"] if bk else 0})
 
         # 历史(保留 28 天)
         out_path = SITE / f"data_of_{sid}.json"
@@ -208,6 +249,7 @@ def process_symbol(spec, today_str):
                          "buy_volume": round(r["buy"], 1), "sell_volume": round(r["sell"], 1),
                          "unclassified_volume": round(r["unk"], 1)}
                         for r in sorted(strike_rows.values(), key=lambda x: x["strike"])],
+            "series": series,
             "history": history,
         }
         tmp = out_path.with_suffix(".tmp")
