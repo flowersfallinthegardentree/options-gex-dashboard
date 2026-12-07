@@ -62,27 +62,35 @@ def main():
         })
         os.environ.clear()
         os.environ.update(env)
-        try:
-            payload = fc.fetch()
-        except Exception as e:
-            print(f"[FAIL] {spec['id']} {spec['label']}: {type(e).__name__} {e}")
-            continue
-        out = SITE / f"data_oi_{spec['id']}.json"
-        tmp = out.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-        tmp.replace(out)
-        m = payload["metrics"]
-        print(f"[OK] {spec['id']} {spec['label']}: {payload['underlying']['code']} "
-              f"价={payload['underlying']['price']} 零伽马(OI)={m['zero_gamma_oi']} "
-              f"NetGEX/1%={m['net_gex_oi_per_1pct']:.0f}")
-        if spec["id"] == "v":
-            (SITE / "data_oi.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1),
-                                               encoding="utf-8")
-            fc.append_history(payload)
-        catalog["symbols"].append({
-            "id": spec["id"], "label": spec["label"], "kind": spec["kind"],
-            "code": payload["underlying"]["code"],
-        })
+        # 每标的两份口径:主力月 + 全链
+        for scope, suffix in (("main", ""), ("all", "_all")):
+            env2 = dict(env)
+            env2["MONTH_SCOPE"] = scope
+            os.environ.clear()
+            os.environ.update(env2)
+            try:
+                payload = fc.fetch()
+            except Exception as e:
+                print(f"[FAIL] {spec['id']}({scope}) {spec['label']}: {type(e).__name__} {e}")
+                continue
+            out = SITE / f"data_oi_{spec['id']}{suffix}.json"
+            tmp = out.with_suffix(".tmp")
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(out)
+            m = payload["metrics"]
+            print(f"[OK] {spec['id']}({scope}) {spec['label']}: {payload['underlying']['code']} "
+                  f"价={payload['underlying']['price']} 零伽马(OI)={m['zero_gamma_oi']} "
+                  f"NetGEX/1%={m['net_gex_oi_per_1pct']:.0f} 月份={payload['underlying']['months']}")
+            if spec["id"] == "v" and scope == "main":
+                (SITE / "data_oi.json").write_text(json.dumps(payload, ensure_ascii=False, indent=1),
+                                                   encoding="utf-8")
+                fc.append_history(payload)
+        if os.path.exists(SITE / f"data_oi_{spec['id']}.json"):
+            main_ok = json.loads((SITE / f"data_oi_{spec['id']}.json").read_text(encoding="utf-8"))
+            catalog["symbols"].append({
+                "id": spec["id"], "label": spec["label"], "kind": spec["kind"],
+                "code": main_ok["underlying"]["code"],
+            })
     (SITE / "catalog.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=1),
                                        encoding="utf-8")
     print("catalog:", len(catalog["symbols"]), "个标的")
