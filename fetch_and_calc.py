@@ -77,8 +77,8 @@ AM_N_G = 200    # Gamma 用树步数
 
 
 def _lr_tree_params(F, K, T, r, sigma, cp, N):
-    """Leisen-Reimer 树参数(期货标的 b=0),返回 (u, d, p) 每期权数组"""
-    sq = sigma * math.sqrt(T)
+    """Leisen-Reimer 树参数(期货标的 b=0),返回 (u, d, p) 每期权数组;T 可为数组(全链不同到期日)"""
+    sq = sigma * np.sqrt(T)
     d1 = np.log(F / K) / sq + 0.5 * sq
     d2 = d1 - sq
     eps = 1e-10
@@ -102,19 +102,19 @@ def american_price_vec(F, K, T, r, sigma, cp, N, method="lr", euro=None):
     K = np.asarray(K, dtype=float)
     sigma = np.asarray(sigma, dtype=float)
     cp = np.asarray(cp, dtype=float)
-    if T <= 0:
+    if np.ndim(T) == 0 and T <= 0:
         return np.maximum(cp * (F - K), 0.0)
     am = None
     if euro is not None:
         am = (~np.asarray(euro, dtype=bool))[:, None]  # 美式标志(广播到节点列)
-    dt = T / N
+    dt = np.asarray(T, dtype=float) / N
     if method == "crr":
-        u = np.exp(sigma * math.sqrt(dt))
+        u = np.exp(sigma * np.sqrt(dt))
         d = 1.0 / u
         p = (1.0 - d) / (u - d)          # 期货标的:风险中性漂移为 0
     else:
         u, d, p = _lr_tree_params(F, K, T, r, sigma, cp, N)
-    disc = math.exp(-r * dt)
+    disc = np.exp(-r * dt)
     j = np.arange(N + 1)
     F_end = F[:, None] * (u[:, None] ** (N - j)) * (d[:, None] ** j)
     V = np.maximum(cp[:, None] * (F_end - K[:, None]), 0.0)
@@ -122,7 +122,7 @@ def american_price_vec(F, K, T, r, sigma, cp, N, method="lr", euro=None):
         jl = np.arange(level + 1)
         F_node = F[:, None] * (u[:, None] ** (level - jl)) * (d[:, None] ** jl)
         exercise = np.maximum(cp[:, None] * (F_node - K[:, None]), 0.0)
-        hold = disc * (p[:, None] * V[:, :-1] + (1.0 - p[:, None]) * V[:, 1:])
+        hold = disc[:, None] * (p[:, None] * V[:, :-1] + (1.0 - p[:, None]) * V[:, 1:])
         if am is None:
             V = np.maximum(exercise, hold)
         else:
@@ -220,6 +220,7 @@ def fetch():
     RISK_FREE = float(os.environ.get("RISK_FREE", str(RISK_FREE)))
     GEX_BAND = float(os.environ.get("GEX_BAND", str(GEX_BAND)))
     QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", str(QUOTE_WAIT)))
+    MONTH_SCOPE = os.environ.get("MONTH_SCOPE", "main")   # main=主力月 / all=全链(全部到期月)
     if not USER or not PASS:
         raise RuntimeError("请先设置快期账户环境变量 TQSDK_USER / TQSDK_PASS")
     api = TqApi(auth=TqAuth(USER, PASS), disable_print=True)
@@ -247,7 +248,7 @@ def fetch():
             oq = []
             for q in oq_all:
                 mm = re.match(r"[A-Za-z]+(\d+)", q["instrument_id"].split(".")[-1])
-                if (not opt_month) or (mm and mm.group(1) == opt_month):
+                if MONTH_SCOPE == "all" or (not opt_month) or (mm and mm.group(1) == opt_month):
                     oq.append(q)
             letters = re.match(r"[A-Za-z]+", oq[0]["instrument_id"].split(".")[-1]).group() if oq else ""
             main_code = (letters + opt_month) if letters else INDEX_SYMBOL
@@ -269,12 +270,18 @@ def fetch():
             opt_month = main_month
             print(f"期权链(主力月份): {underlying_sym}")
             opts = api.query_options(underlying_sym, expired=False)
-            print(f"期权数: {len(opts)}")
+            if MONTH_SCOPE == "all":
+                # 全链:该品种全部期货月份的期权
+                for f_sym in sorted(fut):
+                    if f_sym != underlying_sym:
+                        opts += api.query_options(f_sym, expired=False)
+            opts = sorted(set(opts))
+            print(f"期权数: {len(opts)}(口径={MONTH_SCOPE})")
             oq = api.get_quote_list(sorted(opts))
             wait_for(api, lambda: all(num(q["open_interest"]) >= 0 for q in oq), budget=QUOTE_WAIT)
             main_code = main["instrument_id"].split(".")[-1]
 
-        # 3) 逐合约:OI / IV / Gamma
+        # 3) 逐合约:OI / IV / Gamma(全链时每合约各自到期日 T)
         rows = []
         expire_ts = None
         expire_rest = None
@@ -289,6 +296,14 @@ def fetch():
                 expire_ts = num(q["expire_datetime"])
             if num(q["expire_rest_days"]) >= 0:
                 expire_rest = int(num(q["expire_rest_days"]))
+            if num(q["expire_rest_days"]) > 0:
+                T_row = max(num(q["expire_rest_days"]) / 365.0, 1e-4)
+            elif num(q["expire_datetime"]) > 0:
+                T_row = max((num(q["expire_datetime"]) - now_ts) / (365.0 * 86400.0), 1e-4)
+            else:
+                T_row = 30.0 / 365.0
+            mm = re.match(r"[A-Za-z]+(\d+)", q["instrument_id"].split(".")[-1])
+            month = mm.group(1) if mm else ""
             bid, ask = num(q["bid_price1"]), num(q["ask_price1"])
             mid = (bid + ask) / 2.0 if (bid > 0 and ask > 0) else None
             last = num(q["last_price"]) or None
@@ -296,20 +311,22 @@ def fetch():
             price = mid if mid is not None else (last or settle)
             rows.append({"K": K, "cp": cp, "euro": euro, "oi": oi, "vol": num(q["volume"]),
                          "bid": bid, "ask": ask, "last": last, "settle": settle,
-                         "price": price})
+                         "price": price, "T": T_row, "month": month})
 
         if not rows:
             raise RuntimeError("未取到任何期权行情")
         T = max((expire_ts - now_ts) / (365.0 * 86400.0), 1e-4) if expire_ts else 30 / 365.0
-        print(f"到期: {datetime.fromtimestamp(expire_ts).date() if expire_ts else '?'}  T={T:.4f}年")
+        print(f"到期: {datetime.fromtimestamp(expire_ts).date() if expire_ts else '?'}  T={T:.4f}年  "
+              f"合约数={len(rows)} 月份={sorted({r['month'] for r in rows})}")
 
-        # 4) 美式/欧式 IV 反推(向量化,按 exercise_type 逐档选模型)+ 兜底填充
+        # 4) 美式/欧式 IV 反推(向量化,按 exercise_type 逐档选模型,各合约用各自 T)+ 兜底填充
         F = np.full(len(rows), S)
         K = np.array([r["K"] for r in rows])
         CP = np.array([r["cp"] for r in rows])
         EU = np.array([r["euro"] for r in rows], dtype=bool)
+        TARR = np.array([r["T"] for r in rows])
         PX = np.array([r["price"] if r["price"] else np.nan for r in rows])
-        iv_arr = american_iv_vec(PX, F, K, T, RISK_FREE, CP, euro=EU)
+        iv_arr = american_iv_vec(PX, F, K, TARR, RISK_FREE, CP, euro=EU)
         valid_idx = [i for i in range(len(rows)) if math.isfinite(float(iv_arr[i]))]
         for i, r in enumerate(rows):
             iv = float(iv_arr[i])
@@ -324,11 +341,16 @@ def fetch():
                 r["iv_fallback"] = False
             r["iv"] = iv
         atm = min(rows, key=lambda r: abs(r["K"] - S))
+        if MONTH_SCOPE == "all":
+            # 全链口径:ATM IV 取最近到期月的平值档
+            nearest_T = min(r["T"] for r in rows)
+            cand = [r for r in rows if abs(r["T"] - nearest_T) < 1e-6]
+            atm = min(cand, key=lambda r: abs(r["K"] - S))
         atm_iv = atm["iv"]
 
-        # 5) 美式/欧式 Gamma(同一 LR 树 + 中心差分,按 exercise_type 选模型)
+        # 5) 美式/欧式 Gamma(同一 LR 树 + 中心差分,按 exercise_type 选模型,各合约用各自 T)
         iv_all = np.array([r["iv"] for r in rows])
-        gamma_arr = american_gamma_vec(F, K, T, RISK_FREE, iv_all, CP, euro=EU)
+        gamma_arr = american_gamma_vec(F, K, TARR, RISK_FREE, iv_all, CP, euro=EU)
         for i, r in enumerate(rows):
             g = float(gamma_arr[i])
             if not math.isfinite(g) or g < 0:
@@ -424,6 +446,8 @@ def fetch():
                 "code": main_code,
                 "month": opt_month,
                 "option_month": opt_month,
+                "scope": MONTH_SCOPE,
+                "months": sorted({r["month"] for r in rows}),
                 "price": round(S, 2),
                 "open_interest": int(sum(num(q["open_interest"]) for q in oq)) if KIND == "index"
                                  else int(num(main["open_interest"])),
@@ -461,6 +485,7 @@ def fetch():
                 "put_call_vol_ratio": round(total_put_vol / total_call_vol, 3) if total_call_vol else None,
                 "atm_iv": round(atm_iv, 4),
                 "dte_days": max(round(T * 365), 0),
+                "nearest_dte_days": max(round(min(r["T"] for r in rows) * 365), 0),
                 "risk_free": RISK_FREE,
                 "multiplier": mult,
                 "gex_band_pct": GEX_BAND,
@@ -474,6 +499,7 @@ def fetch():
                 "Major Positive(Call Wall)= 样条最高点(主要阻力/减速带);Major Negative(Put Wall)= 样条最低点(加速触发器/支撑边界);两墙在各自正/负池中独立取幅度最大者,Vol/OI 双口径",
                 "只纳入现价 ±" + f"{GEX_BAND:.0%}" + " 范围内的行权价(截断比例随标的而异,可用 GEX_BAND 环境变量调整)",
                 "IV 由买一/卖一中价反推,并按交易所行权方式自动选择模型:美式(A)=LR 树含提前行权,欧式(E)=同树不含提前行权(等价 Black-76);无有效报价的档位用邻近行权价 IV 填充",
+                "口径:主力月=主力合约月份期权链;全链=全部到期月期权链(各合约按各自到期日与行权方式定价,全链 ATM IV 取最近到期月平值档)",
                 "数据来自 TQSDK 免费实时行情,仅供研究,不构成投资建议",
             ],
         }
