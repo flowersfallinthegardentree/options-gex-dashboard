@@ -81,7 +81,7 @@ const fmt = (x, d = 0) => (x === null || x === undefined || Number.isNaN(x)) ? "
   : Number(x).toLocaleString("zh-CN", { minimumFractionDigits: d, maximumFractionDigits: d });
 const signed = (x, d = 0) => (x === null || x === undefined) ? "—" : (x >= 0 ? "+" : "") + fmt(x, d);
 const charts = {};
-const state = { catalog: [], cache: {}, ofCache: {}, groups: [], livePx: null, liveTm: "", liveKind: "" };
+const state = { catalog: [], cache: {}, seriesCache: {}, groups: [], livePx: null, liveTm: "", liveKind: "" };
 const MAX_GROUPS = 4;
 
 // ---------- 数据加载 ----------
@@ -92,7 +92,7 @@ function load() {
       state.catalog = cat.symbols || [];
       loadGroups();
       const ids = state.groups.map(g => g);
-      return Promise.all(ids.map(g => loadSymbol(g.id, g.scope).then(() => loadOf(g.id))));
+      return Promise.all(ids.map(g => loadSymbol(g.id, g.scope).then(() => loadSeries(g.id))));
     })
     .then(() => render())
     .catch(e => {
@@ -112,11 +112,11 @@ function loadSymbol(id, scope) {
     .then(d => { state.cache[key] = d; return d; });
 }
 
-function loadOf(id) {
-  return fetch("data_of_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
-    .then(r => { if (!r.ok) throw new Error(id + " of " + r.status); return r.json(); })
-    .then(d => { state.ofCache[id] = d; return d; })
-    .catch(() => { state.ofCache[id] = null; });
+function loadSeries(id) {
+  return fetch("series_" + id + ".json?ts=" + Date.now(), { cache: "no-store" })
+    .then(r => { if (!r.ok) throw new Error(id + " series " + r.status); return r.json(); })
+    .then(d => { state.seriesCache[id] = d; return d; })
+    .catch(() => { state.seriesCache[id] = null; });
 }
 
 function loadGroups() {
@@ -211,7 +211,7 @@ const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
   titleFont: { weight: "bold" } };
 
-const GROUP_CHARTS = (idx) => ["cOi" + idx, "c1_" + idx, "c4_" + idx, "cOf" + idx, "cOfG" + idx];
+const GROUP_CHARTS = (idx) => ["cHist" + idx];
 
 function togglePanels(idx) {
   const el = document.getElementById("pcharts" + idx);
@@ -279,21 +279,15 @@ function render() {
   };
 
   const chartSection = (idx) => {
-    const of = state.ofCache[state.groups[idx].id];
-    const hasOf = of && of.strikes.length;
-    const ofBadges = hasOf
-      ? `<span class="badge ${of.metrics.net_convexity >= 0 ? "b-pos" : "b-neg"}">净凸性 ${signed(of.metrics.net_convexity / 1e6, 1)}M</span>
-         <span class="badge ${of.metrics.net_gex >= 0 ? "b-pos" : "b-neg"}">净GEX ${signed(of.metrics.net_gex / 1e6, 1)}M</span>` : "";
-    const ofBody = hasOf
-      ? `<canvas id="cOf${idx}"></canvas><canvas id="cOfG${idx}" style="margin-top:10px"></canvas>`
-      : `<div style="color:var(--dim);font-size:12px;padding:14px 0">暂无 Orderflow 数据(每日 00:05 更新,统计刚收盘交易日,保留 28 天)</div>`;
+    const sr = state.seriesCache[state.groups[idx].id];
+    const hasSr = sr && sr.days && sr.days.length;
+    const body = hasSr
+      ? `<canvas id="cHist${idx}"></canvas>`
+      : `<div style="color:var(--dim);font-size:12px;padding:14px 0">暂无 28 天序列数据(每晚 23:55 更新本日 Wall / Zero Gamma / 收盘价 / Net GEX)</div>`;
     return `
     <div class="ctrl"><span class="ctrlbtn" onclick="togglePanels(${idx})"><span id="ctrlIcon${idx}">▸</span> 展开图表</span></div>
     <div class="grid pgrid" id="pcharts${idx}" style="display:none">
-      <div class="panel full"><h2>GEX 柱 — OI 口径<span class="badge b-oi">每日盘前 08:00 · ${state.groups[idx].scope === "all" ? "全链" : "主力月"}</span><span class="subnote">绿=Call 净支配 · 红=Put 净支配 · 灰=截断带外</span></h2><canvas id="cOi${idx}"></canvas></div>
-      <div class="panel"><h2>持仓量 OI 分布(绿=Call,红=Put)</h2><canvas id="c1_${idx}"></canvas></div>
-      <div class="panel"><h2>隐含波动率 IV 微笑(Call/Put)</h2><canvas id="c4_${idx}"></canvas></div>
-      <div class="panel"><h2>Orderflow 净凸性 / 净 GEX(每日 00:05 · 单日大单 &gt;100 手 · 保留 28 天)${ofBadges}</h2>${ofBody}</div>
+      <div class="panel full"><h2>Wall / Zero Gamma / 收盘价 · Net GEX(28 天)<span class="badge b-oi">每晚 23:55 更新 · ${state.groups[idx].scope === "all" ? "全链" : "主力月"}</span><span class="subnote">右轴=价格(绿=Call Wall · 红=Put Wall · 白=Zero Gamma · 灰=收盘价) · 左轴=Net GEX(蓝=正 · 黄=负)</span></h2>${body}</div>
     </div>`;
   };
 
@@ -324,109 +318,51 @@ function render() {
 }
 
 function mkGroupCharts(g, idx) {
-  const ss = g.strikes;
-  const inb = ss.map(s => !!s.in_band);
-  const barC = (v, i) => !inb[i] ? "#3a4a6b" : (v >= 0 ? GREEN + "bb" : RED + "bb");
-  const oiMap = {};
-  ss.forEach(s => { oiMap[s.strike] = s; });
-
-  mkChart("cOi" + idx, { type: "bar", data: {
+  // 组合图:X=时间(28 天) 右轴=价格(Call Wall 绿 / Put Wall 红 / Zero Gamma 白 / 收盘价 灰) 左轴=Net GEX(蓝=正 黄=负)
+  const sr = state.seriesCache[state.groups[idx].id];
+  if (!sr || !sr.days || !sr.days.length) return;
+  const days = sr.days;
+  const hist = (key) => days.map(d => ({ x: d.date, y: d[key] }))
+    .filter(p => p.y !== null && p.y !== undefined);
+  mkChart("cHist" + idx, { data: {
     datasets: [
-      { label: "GEX/1%(OI)", data: ss.map(s => ({ x: s.strike, y: s.gex_oi_per_1pct })),
-        backgroundColor: ss.map((s, i) => barC(s.gex_oi_per_1pct, i)), borderWidth: 0,
-        barPercentage: 0.9, categoryPercentage: 1.0 },
+      { type: "bar", label: "Net GEX(M元)", data: days.map(d => ({ x: d.date, y: d.net_gex / 1e6 })),
+        backgroundColor: days.map(d => d.net_gex >= 0 ? "#60a5fa" : "#f59e0b"),
+        borderWidth: 0, barPercentage: 0.8, categoryPercentage: 1.0, order: 3, yAxisID: "y" },
+      { type: "line", label: "Call Wall", data: hist("call_wall"),
+        borderColor: "#22c55e", backgroundColor: "#22c55e", borderWidth: 1.5, tension: 0.25,
+        pointRadius: 2, order: 1, yAxisID: "y1" },
+      { type: "line", label: "Put Wall", data: hist("put_wall"),
+        borderColor: "#ef4444", backgroundColor: "#ef4444", borderWidth: 1.5, tension: 0.25,
+        pointRadius: 2, order: 1, yAxisID: "y1" },
+      { type: "line", label: "Zero Gamma", data: hist("zero_gamma"),
+        borderColor: "#ffffff", backgroundColor: "#ffffff", borderWidth: 1.5, tension: 0.25,
+        pointRadius: 2, order: 1, yAxisID: "y1" },
+      { type: "line", label: "收盘价", data: hist("close"),
+        borderColor: "#cbd5e1", backgroundColor: "#cbd5e1", borderWidth: 1.5, tension: 0.25,
+        pointRadius: 2, borderDash: [4, 3], order: 2, yAxisID: "y1" },
     ]},
     options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
-        callbacks: {
-          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
+      plugins: { legend: { labels: { color: DIM, boxWidth: 10, font: { size: 10 } } },
+        tooltip: Object.assign({}, TT, { callbacks: {
+          title: items => items[0].parsed.x,
           label: item => {
-            const r = oiMap[item.parsed.x] || {};
-            const band = r.in_band ? "带内" : "带外";
-            return [`GEX/1%(OI): ${signed(item.parsed.y, 0)}`,
-                    `Call OI ${fmt(r.call_oi)} · Put OI ${fmt(r.put_oi)} · ${band}`];
+            const d = days.find(x => x.date === item.parsed.x) || {};
+            if (item.datasetIndex === 0) return [`Net GEX: ${signed(d.net_gex / 1e6, 2)}M`];
+            const k = ["call_wall", "put_wall", "zero_gamma", "close"][item.datasetIndex - 1];
+            return [`${item.dataset.label}: ${fmt(d[k], 2)}`];
           },
         } }) },
       interaction: { mode: "index", intersect: false },
-      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 18 } },
-                y: { ticks: { color: DIM } } } } });
-
-  mkChart("c1_" + idx, { type: "bar", data: {
-    datasets: [
-      { label: "Call OI", data: ss.map(s => ({ x: s.strike, y: s.call_oi })),
-        backgroundColor: GREEN + "cc", borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
-      { label: "Put OI", data: ss.map(s => ({ x: s.strike, y: -s.put_oi })),
-        backgroundColor: RED + "cc", borderWidth: 0, barPercentage: 0.9, categoryPercentage: 1.0 },
-    ]},
-    options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } }, tooltip: Object.assign({}, TT, {
-        callbacks: {
-          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
-          label: item => item.dataset.label + ": " + fmt(Math.abs(item.parsed.y)),
-        } }) },
-      interaction: { mode: "index", intersect: false },
-      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
-                y: { ticks: { color: DIM, callback: v => v >= 0 ? fmt(v) : fmt(-v) } } } } });
-
-  mkChart("c4_" + idx, { type: "line", data: {
-    datasets: [
-      { label: "Call IV", data: ss.filter(s => s.call_iv).map(s => ({ x: s.strike, y: +(s.call_iv * 100).toFixed(2) })),
-        borderColor: GREEN, pointRadius: 0, tension: 0.3, spanGaps: false, borderWidth: 2 },
-      { label: "Put IV", data: ss.filter(s => s.put_iv).map(s => ({ x: s.strike, y: +(s.put_iv * 100).toFixed(2) })),
-        borderColor: RED, pointRadius: 0, tension: 0.3, spanGaps: false, borderWidth: 2 },
-    ]},
-    options: { responsive: true, maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: DIM } }, tooltip: Object.assign({}, TT, {
-        callbacks: {
-          title: items => `行权价 ${fmt(items[0].parsed.x)}`,
-          label: item => `${item.dataset.label}: ${fmt(item.parsed.y, 1)}%`,
-        } }) },
-      interaction: { mode: "nearest", intersect: false },
-      scales: { x: { type: "linear", ticks: { color: DIM, maxTicksLimit: 16 } },
-                y: { ticks: { color: DIM, callback: v => v + "%" } } } } });
-  // ---- Orderflow:28 天每日净凸性 / 净 GEX(绿=正 红=负) ----
-  const of = state.ofCache[state.groups[idx].id];
-  if (of && of.history && of.history.length) {
-    const hs = of.history;
-    const cvrColor = v => v >= 0 ? GREEN + "bb" : RED + "bb";
-    mkChart("cOf" + idx, { type: "bar", data: {
-      datasets: [
-        { label: "净凸性(元)", data: hs.map(h => ({ x: h.date, y: h.net_convexity / 1e6 })),
-          backgroundColor: hs.map(h => cvrColor(h.net_convexity)),
-          borderWidth: 0, barPercentage: 0.8, categoryPercentage: 1.0 },
-      ]},
-      options: { responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
-          callbacks: {
-            title: items => items[0].parsed.x,
-            label: item => {
-              const h = hs.find(x => x.date === item.parsed.x) || {};
-              return [`净凸性: ${signed(h.net_convexity / 1e6, 2)}M`, `大单 ${fmt(h.big_trades)} 笔`];
-            },
-          } }) },
-        interaction: { mode: "index", intersect: false },
-        scales: { x: { ticks: { color: DIM, maxTicksLimit: 14 } },
-                  y: { ticks: { color: DIM } } } } });
-    mkChart("cOfG" + idx, { type: "bar", data: {
-      datasets: [
-        { label: "净GEX(元)", data: hs.map(h => ({ x: h.date, y: h.net_gex / 1e6 })),
-          backgroundColor: hs.map(h => cvrColor(h.net_gex)),
-          borderWidth: 0, barPercentage: 0.8, categoryPercentage: 1.0 },
-      ]},
-      options: { responsive: true, maintainAspectRatio: false,
-        plugins: { legend: { display: false }, tooltip: Object.assign({}, TT, {
-          callbacks: {
-            title: items => items[0].parsed.x,
-            label: item => {
-              const h = hs.find(x => x.date === item.parsed.x) || {};
-              return [`净GEX: ${signed(h.net_gex / 1e6, 2)}M`, `大单 ${fmt(h.big_trades)} 笔`];
-            },
-          } }) },
-        interaction: { mode: "index", intersect: false },
-        scales: { x: { ticks: { color: DIM, maxTicksLimit: 14 } },
-                  y: { ticks: { color: DIM } } } } });
-  }
+      scales: {
+        x: { ticks: { color: DIM, maxTicksLimit: 14 } },
+        y: { position: "left", title: { display: true, text: "Net GEX(M元)", color: DIM, font: { size: 10 } },
+              ticks: { color: DIM } },
+        y1: { position: "right", title: { display: true, text: "价格", color: DIM, font: { size: 10 } },
+               ticks: { color: DIM }, grid: { drawOnChartArea: false } },
+      } } });
 }
+
 
 function updateLiveUI() {
   document.querySelectorAll(".lvx").forEach(el => {
