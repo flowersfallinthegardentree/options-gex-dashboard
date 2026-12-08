@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:42:16+08:00",
+ "generated_at": "2026-12-08T19:47:17+08:00",
  "product": "M",
  "exchange": "DCE",
  "kind": "futures",
@@ -13,6 +13,7 @@
    "2705"
   ],
   "price": 2902.0,
+  "close": 2902.0,
   "open_interest": 1393930,
   "volume": 437675,
   "settlement": 2897.0,

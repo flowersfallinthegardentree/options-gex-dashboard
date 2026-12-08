@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:18:25+08:00",
+ "generated_at": "2026-12-08T19:22:15+08:00",
  "product": "CF",
  "exchange": "CZCE",
  "kind": "futures",
@@ -13,6 +13,7 @@
    "705"
   ],
   "price": 15195.0,
+  "close": 15195.0,
   "open_interest": 471875,
   "volume": 152781,
   "settlement": 15190.0,

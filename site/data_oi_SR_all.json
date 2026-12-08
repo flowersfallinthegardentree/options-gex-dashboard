@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:22:17+08:00",
+ "generated_at": "2026-12-08T19:25:36+08:00",
  "product": "SR",
  "exchange": "CZCE",
  "kind": "futures",
@@ -17,6 +17,7 @@
    "709"
   ],
   "price": 5172.0,
+  "close": 5172.0,
   "open_interest": 342797,
   "volume": 173182,
   "settlement": 5165.0,

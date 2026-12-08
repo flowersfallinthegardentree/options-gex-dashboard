@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:32:24+08:00",
+ "generated_at": "2026-12-08T19:37:23+08:00",
  "product": "SC",
  "exchange": "INE",
  "kind": "futures",
@@ -13,6 +13,7 @@
    "2702"
   ],
   "price": 572.2,
+  "close": 572.2,
   "open_interest": 18437,
   "volume": 33752,
   "settlement": 577.4,

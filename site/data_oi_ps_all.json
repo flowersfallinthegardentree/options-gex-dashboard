@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:26:55+08:00",
+ "generated_at": "2026-12-08T19:30:47+08:00",
  "product": "PS",
  "exchange": "GFEX",
  "kind": "futures",
@@ -22,6 +22,7 @@
    "2711"
   ],
   "price": 32035.0,
+  "close": 32035.0,
   "open_interest": 56713,
   "volume": 29343,
   "settlement": 32140.0,

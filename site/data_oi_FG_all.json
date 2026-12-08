@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T17:52:43+08:00",
+ "generated_at": "2026-12-08T19:58:32+08:00",
  "product": "FG",
  "exchange": "CZCE",
  "kind": "futures",
@@ -19,6 +19,7 @@
    "709"
   ],
   "price": 868.0,
+  "close": 868.0,
   "open_interest": 727268,
   "volume": 837132,
   "settlement": 863.0,

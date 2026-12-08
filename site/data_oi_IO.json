@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-08T18:20:03+08:00",
+ "generated_at": "2026-12-08T20:25:11+08:00",
  "product": "IO",
  "exchange": "DCE",
  "kind": "index",
@@ -13,6 +13,7 @@
    "2612"
   ],
   "price": 4013.84,
+  "close": 4013.84,
   "open_interest": 141249,
   "volume": 72552,
   "settlement": 0.0,
