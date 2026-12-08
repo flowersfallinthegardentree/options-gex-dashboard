@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>期权 GEX 看板(OI 口径) | 商品期权 + 股指期权</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.umd.min.js"></script>
 <style>
   :root {
     --bg: #0b1220; --card: #111a2e; --border: #1e2a45;
@@ -191,7 +192,20 @@ function destroyAll() {
   Object.keys(charts).forEach(k => delete charts[k]);
 }
 
-function mkChart(id, cfg) { charts[id] = new Chart(document.getElementById(id), cfg); }
+function mkChart(id, cfg) {
+  // 所有图表:X/Y 轴均可滚轮缩放(依赖 chartjs-plugin-zoom,加载失败时自动降级为无缩放)
+  if (window.ChartZoom) {
+    cfg.options = cfg.options || {};
+    cfg.options.plugins = Object.assign({}, cfg.options.plugins, {
+      zoom: {
+        wheel: { enabled: true, speed: 0.05 },
+        pinch: { enabled: true },
+        mode: "xy",
+      },
+    });
+  }
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
 
 const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
   titleColor: "#ffffff", bodyColor: "#e5eaf3", padding: 8, cornerRadius: 6,
