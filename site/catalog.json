@@ -10,7 +10,7 @@
    "id": "SR",
    "label": "白糖",
    "kind": "futures",
-   "code": "SR701"
+   "code": "SR705"
   },
   {
    "id": "si",
@@ -40,7 +40,7 @@
    "id": "sc",
    "label": "原油",
    "kind": "futures",
-   "code": "sc2701"
+   "code": "sc2702"
   },
   {
    "id": "cs",
@@ -58,13 +58,13 @@
    "id": "jd",
    "label": "鸡蛋",
    "kind": "futures",
-   "code": "jd2701"
+   "code": "jd2702"
   },
   {
    "id": "m",
    "label": "豆粕",
    "kind": "futures",
-   "code": "m2701"
+   "code": "m2705"
   },
   {
    "id": "SA",
@@ -118,7 +118,7 @@
    "id": "OI",
    "label": "菜油",
    "kind": "futures",
-   "code": "OI701"
+   "code": "OI703"
   },
   {
    "id": "b",
