@@ -204,7 +204,11 @@ function mkChart(id, cfg) {
       },
     });
   }
-  charts[id] = new Chart(document.getElementById(id), cfg);
+  try {
+    charts[id] = new Chart(document.getElementById(id), cfg);
+  } catch (e) {
+    console.error("chart init failed:", id, e);
+  }
 }
 
 const TT = { backgroundColor: "#0f1a30", borderColor: "#3a4a6b", borderWidth: 1,
@@ -324,7 +328,7 @@ function mkGroupCharts(g, idx) {
   const days = sr.days;
   const hist = (key) => days.map(d => ({ x: d.date, y: d[key] }))
     .filter(p => p.y !== null && p.y !== undefined);
-  mkChart("cHist" + idx, { data: {
+  mkChart("cHist" + idx, { type: "bar", data: {
     datasets: [
       { type: "bar", label: "Net GEX(M元)", data: days.map(d => ({ x: d.date, y: d.net_gex / 1e6 })),
         backgroundColor: days.map(d => d.net_gex >= 0 ? "#60a5fa" : "#f59e0b"),
