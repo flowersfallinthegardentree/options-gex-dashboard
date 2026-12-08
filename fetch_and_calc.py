@@ -23,7 +23,9 @@ import os
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+
+BJ_TZ = timezone(timedelta(hours=8))
 from pathlib import Path
 
 import numpy as np
@@ -221,6 +223,7 @@ def fetch():
     GEX_BAND = float(os.environ.get("GEX_BAND", str(GEX_BAND)))
     QUOTE_WAIT = float(os.environ.get("QUOTE_WAIT", str(QUOTE_WAIT)))
     MONTH_SCOPE = os.environ.get("MONTH_SCOPE", "main")   # main=主力月 / all=全链(全部到期月)
+    WITH_CLOSE = os.environ.get("WITH_CLOSE", "") == "1"  # 附带日线收盘价(供 28 天序列)
     if not USER or not PASS:
         raise RuntimeError("请先设置快期账户环境变量 TQSDK_USER / TQSDK_PASS")
     api = TqApi(auth=TqAuth(USER, PASS), disable_print=True)
@@ -430,6 +433,21 @@ def fetch():
         total_put_oi = sum(r["put_oi"] for r in strike_rows)
         total_call_vol = sum(r["call_volume"] for r in strike_rows)
         total_put_vol = sum(r["put_volume"] for r in strike_rows)
+
+        # 收盘价(日线 15:00 收盘;23:55 运行时排除正在形成的夜盘 bar)
+        close_price = S
+        if WITH_CLOSE:
+            try:
+                kl = api.get_kline_serial(main["instrument_id"], 86400, data_length=5)
+                wait_for(api, lambda: len(kl) > 0, budget=20)
+                if len(kl) > 0:
+                    close_price = num(kl.iloc[-1]["close"]) or S
+                    if len(kl) >= 2:
+                        last_dt = datetime.fromtimestamp(kl.iloc[-1]["datetime"] / 1e9, BJ_TZ)
+                        if last_dt.date() == datetime.now(BJ_TZ).date() and last_dt.hour >= 21:
+                            close_price = num(kl.iloc[-2]["close"]) or S
+            except Exception:
+                pass
         # OI 堆积前三(信息参考,官方墙以样条峰/谷为准)
         top_call_oi = [{"strike": r["strike"], "oi": r["call_oi"]}
                        for r in sorted(strike_rows, key=lambda r: -r["call_oi"])[:WALL_SIZE]]
@@ -449,6 +467,7 @@ def fetch():
                 "scope": MONTH_SCOPE,
                 "months": sorted({r["month"] for r in rows}),
                 "price": round(S, 2),
+                "close": round(close_price, 2),
                 "open_interest": int(sum(num(q["open_interest"]) for q in oq)) if KIND == "index"
                                  else int(num(main["open_interest"])),
                 "volume": int(sum(num(q["volume"]) for q in oq)) if KIND == "index"
