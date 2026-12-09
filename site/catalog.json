@@ -46,7 +46,7 @@
    "id": "cs",
    "label": "玉米淀粉",
    "kind": "futures",
-   "code": "cs2701"
+   "code": "cs2703"
   },
   {
    "id": "jm",
@@ -94,7 +94,7 @@
    "id": "MA",
    "label": "甲醇",
    "kind": "futures",
-   "code": "MA701"
+   "code": "MA703"
   },
   {
    "id": "TA",
