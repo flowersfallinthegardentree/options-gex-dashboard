@@ -1,0 +1,14 @@
+{
+ "id": "TA",
+ "label": "PTA",
+ "days": [
+  {
+   "date": "2026-12-09",
+   "close": 6072.0,
+   "call_wall": 6249.41,
+   "put_wall": 5824.96,
+   "zero_gamma": 6042.87,
+   "net_gex": -121039210.31
+  }
+ ]
+}
