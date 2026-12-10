@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-09T09:53:23+08:00",
+ "generated_at": "2026-12-10T14:21:06+08:00",
  "id": "sc",
  "underlying": {
   "code": "sc2702",
-  "price": 581.3,
+  "price": 579.9,
   "symbol": "INE.sc2702"
  },
  "metrics": {
@@ -28,6 +28,12 @@
   },
   {
    "date": "2026-12-08",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-09",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0
