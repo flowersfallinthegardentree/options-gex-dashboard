@@ -16,7 +16,7 @@
    "id": "si",
    "label": "工业硅",
    "kind": "futures",
-   "code": "si2701"
+   "code": "si2702"
   },
   {
    "id": "ps",
@@ -34,7 +34,7 @@
    "id": "SH",
    "label": "烧碱",
    "kind": "futures",
-   "code": "SH701"
+   "code": "SH703"
   },
   {
    "id": "sc",
@@ -76,7 +76,7 @@
    "id": "UR",
    "label": "尿素",
    "kind": "futures",
-   "code": "UR701"
+   "code": "UR703"
   },
   {
    "id": "c",
