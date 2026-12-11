@@ -22,7 +22,7 @@
    "id": "ps",
    "label": "多晶硅",
    "kind": "futures",
-   "code": "ps2701"
+   "code": "ps2704"
   },
   {
    "id": "a",
@@ -88,7 +88,7 @@
    "id": "FG",
    "label": "玻璃",
    "kind": "futures",
-   "code": "FG701"
+   "code": "FG703"
   },
   {
    "id": "MA",
@@ -100,7 +100,7 @@
    "id": "TA",
    "label": "PTA",
    "kind": "futures",
-   "code": "TA701"
+   "code": "TA703"
   },
   {
    "id": "cu",
