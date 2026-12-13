@@ -26,6 +26,15 @@ HISTORY_DAYS = 28
 BJ = timezone(timedelta(hours=8))
 
 
+def same_values(a, b):
+    """两个条目是否数值完全一致(休市日冻结行情 vs 上一交易日)"""
+    if not a or not b:
+        return False
+    keys = ("close", "call_wall", "put_wall", "zero_gamma", "net_gex")
+    return all((a.get(k) is None) == (b.get(k) is None) and
+               (a.get(k) is None or abs(float(a[k]) - float(b[k])) < 1e-6) for k in keys)
+
+
 def main():
     SITE.mkdir(exist_ok=True)
     today = datetime.now(BJ).strftime("%Y-%m-%d")
@@ -58,6 +67,7 @@ def main():
             "put_wall": round(m["mneg_oi"]["strike"], 2) if m.get("mneg_oi") else None,
             "zero_gamma": round(m["zero_gamma_oi"], 2) if m.get("zero_gamma_oi") is not None else None,
             "net_gex": round(m["net_gex_oi"], 2),
+            "volume": int(u.get("volume") or 0),
         }
         out = SITE / f"series_{spec['id']}.json"
         data = {"id": spec["id"], "label": spec["label"], "days": []}
@@ -65,15 +75,28 @@ def main():
             data = json.loads(out.read_text(encoding="utf-8"))
         except Exception:
             pass
-        days = [d for d in data.get("days", []) if d.get("date") != today]
+        days = sorted(data.get("days", []), key=lambda d: d["date"])
+        # 历史清理:剔除与前一交易日数值完全相同的重复条目(休市日冻结行情所致)
+        cleaned = []
+        for d in days:
+            if (d.get("date") == today):
+                continue  # 今日条目稍后重写
+            if cleaned and same_values(cleaned[-1], d):
+                continue
+            cleaned.append(d)
+        days = cleaned
+        # 休市日判定:当日数值与最后一条完全一致(行情冻结)→ 跳过,不写入
+        if days and same_values(days[-1], entry):
+            print(f"[skip] {spec['id']} {spec['label']}: {today} 非交易日(与 {days[-1]['date']} 数据一致),跳过")
+            continue
         days.append(entry)
-        data["days"] = sorted(days, key=lambda d: d["date"])[-HISTORY_DAYS:]
+        data["days"] = days[-HISTORY_DAYS:]
         tmp = out.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
         tmp.replace(out)
         print(f"[OK] {spec['id']} {spec['label']}: {today} close={entry['close']} "
               f"CW={entry['call_wall']} PW={entry['put_wall']} ZG={entry['zero_gamma']} "
-              f"NetGEX={entry['net_gex']/1e6:+.1f}M 天数={len(data['days'])}")
+              f"NetGEX={entry['net_gex']/1e6:+.1f}M 交易日数={len(data['days'])}")
 
 
 if __name__ == "__main__":
