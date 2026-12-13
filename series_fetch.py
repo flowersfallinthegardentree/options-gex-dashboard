@@ -27,12 +27,23 @@ BJ = timezone(timedelta(hours=8))
 
 
 def same_values(a, b):
-    """两个条目是否数值完全一致(休市日冻结行情 vs 上一交易日)"""
+    """两个条目是否为同一交易日数据(休市日冻结行情 vs 上一交易日):
+    收盘价精确相等 且 Net GEX 相对偏差 <0.5%"""
     if not a or not b:
         return False
-    keys = ("close", "call_wall", "put_wall", "zero_gamma", "net_gex")
-    return all((a.get(k) is None) == (b.get(k) is None) and
-               (a.get(k) is None or abs(float(a[k]) - float(b[k])) < 1e-6) for k in keys)
+    try:
+        ca = float(a.get("close") or 0)
+        cb = float(b.get("close") or 0)
+    except (TypeError, ValueError):
+        return False
+    if abs(ca - cb) > 1e-9:
+        return False
+    try:
+        na = float(a.get("net_gex") or 0)
+        nb = float(b.get("net_gex") or 0)
+    except (TypeError, ValueError):
+        return False
+    return abs(na - nb) <= max(abs(nb), 1.0) * 0.005
 
 
 def main():
