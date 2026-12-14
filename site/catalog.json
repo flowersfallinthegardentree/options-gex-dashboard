@@ -70,7 +70,7 @@
    "id": "SA",
    "label": "纯碱",
    "kind": "futures",
-   "code": "SA701"
+   "code": "SA705"
   },
   {
    "id": "UR",
@@ -148,13 +148,13 @@
    "id": "v",
    "label": "PVC 聚氯乙烯",
    "kind": "futures",
-   "code": "v2701"
+   "code": "v2705"
   },
   {
    "id": "eg",
    "label": "乙二醇",
    "kind": "futures",
-   "code": "eg2701"
+   "code": "eg2702"
   },
   {
    "id": "IO",
