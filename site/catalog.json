@@ -136,13 +136,13 @@
    "id": "fu",
    "label": "燃油",
    "kind": "futures",
-   "code": "fu2701"
+   "code": "fu2703"
   },
   {
    "id": "zn",
    "label": "沪锌",
    "kind": "futures",
-   "code": "zn2701"
+   "code": "zn2702"
   },
   {
    "id": "v",
