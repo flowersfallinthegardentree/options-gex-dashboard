@@ -42,6 +42,15 @@
    "zero_gamma": 1541.42,
    "net_gex": -332515686.85,
    "volume": 0
+  },
+  {
+   "date": "2026-12-16",
+   "close": 1488.0,
+   "call_wall": 1605.78,
+   "put_wall": 1340.0,
+   "zero_gamma": 1540.66,
+   "net_gex": -411545010.42,
+   "volume": 495659
   }
  ]
 }
