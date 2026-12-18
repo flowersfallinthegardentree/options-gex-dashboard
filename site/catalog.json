@@ -106,7 +106,7 @@
    "id": "cu",
    "label": "沪铜",
    "kind": "futures",
-   "code": "cu2701"
+   "code": "cu2702"
   },
   {
    "id": "SO",
@@ -130,7 +130,7 @@
    "id": "j",
    "label": "焦炭",
    "kind": "futures",
-   "code": "j2701"
+   "code": "j2705"
   },
   {
    "id": "fu",
