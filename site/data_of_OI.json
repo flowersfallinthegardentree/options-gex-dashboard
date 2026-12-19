@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-13T14:57:48+08:00",
+ "generated_at": "2026-12-20T04:07:19+08:00",
  "id": "OI",
  "underlying": {
   "code": "OI703",
-  "price": 9523.0,
+  "price": 9317.0,
   "symbol": "CZCE.OI703"
  },
  "metrics": {
@@ -34,6 +34,12 @@
   },
   {
    "date": "2026-12-12",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-19",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

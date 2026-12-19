@@ -1,0 +1,30 @@
+{
+ "generated_at": "2026-12-20T04:09:04+08:00",
+ "id": "v",
+ "underlying": {
+  "code": "v2705",
+  "price": 5112.0,
+  "symbol": "DCE.v2705"
+ },
+ "metrics": {
+  "net_convexity": 0.0,
+  "net_gex": 0.0,
+  "call_gex_imbalance": 0.0,
+  "put_gex_imbalance": 0.0,
+  "buy_volume": 0.0,
+  "sell_volume": 0.0,
+  "unclassified_volume": 0.0,
+  "big_trades": 0,
+  "multiplier": 5.0,
+  "big_order_lots": 100
+ },
+ "strikes": [],
+ "history": [
+  {
+   "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  }
+ ]
+}

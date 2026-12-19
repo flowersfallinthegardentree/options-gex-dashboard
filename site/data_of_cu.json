@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-12-10T14:45:39+08:00",
+ "generated_at": "2026-12-20T04:05:34+08:00",
  "id": "cu",
  "underlying": {
-  "code": "cu2701",
-  "price": 93750.0,
-  "symbol": "SHFE.cu2701"
+  "code": "cu2702",
+  "price": 91000.0,
+  "symbol": "SHFE.cu2702"
  },
  "metrics": {
   "net_convexity": 0.0,
@@ -34,6 +34,12 @@
   },
   {
    "date": "2026-12-09",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-19",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

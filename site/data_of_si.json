@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-13T14:27:52+08:00",
+ "generated_at": "2026-12-20T03:47:47+08:00",
  "id": "si",
  "underlying": {
   "code": "si2702",
-  "price": 8315.0,
+  "price": 8445.0,
   "symbol": "GFEX.si2702"
  },
  "metrics": {
@@ -22,6 +22,12 @@
  "history": [
   {
    "date": "2026-12-12",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-19",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0
