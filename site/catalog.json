@@ -118,7 +118,7 @@
    "id": "OI",
    "label": "菜油",
    "kind": "futures",
-   "code": "OI703"
+   "code": "OI705"
   },
   {
    "id": "b",
@@ -160,19 +160,19 @@
    "id": "IO",
    "label": "沪深300股指",
    "kind": "index",
-   "code": "IO2612"
+   "code": "IO2701"
   },
   {
    "id": "HO",
    "label": "上证50股指",
    "kind": "index",
-   "code": "HO2612"
+   "code": "HO2701"
   },
   {
    "id": "MO",
    "label": "中证1000股指",
    "kind": "index",
-   "code": "MO2612"
+   "code": "MO2701"
   }
  ]
 }
