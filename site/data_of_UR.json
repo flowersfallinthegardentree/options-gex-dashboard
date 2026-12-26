@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-20T03:58:00+08:00",
+ "generated_at": "2026-12-27T04:20:35+08:00",
  "id": "UR",
  "underlying": {
   "code": "UR703",
-  "price": 1814.0,
+  "price": 1865.0,
   "symbol": "CZCE.UR703"
  },
  "metrics": {
@@ -28,6 +28,12 @@
   },
   {
    "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-26",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-20T03:54:33+08:00",
+ "generated_at": "2026-12-27T04:16:08+08:00",
  "id": "jd",
  "underlying": {
   "code": "jd2702",
-  "price": 2840.0,
+  "price": 2872.0,
   "symbol": "DCE.jd2702"
  },
  "metrics": {
@@ -22,6 +22,12 @@
  "history": [
   {
    "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-26",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

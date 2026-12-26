@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-20T04:08:42+08:00",
+ "generated_at": "2026-12-27T04:32:31+08:00",
  "id": "zn",
  "underlying": {
   "code": "zn2702",
-  "price": 23660.0,
+  "price": 24030.0,
   "symbol": "SHFE.zn2702"
  },
  "metrics": {
@@ -40,6 +40,12 @@
   },
   {
    "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-26",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

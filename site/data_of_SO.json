@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-20T04:05:56+08:00",
+ "generated_at": "2026-12-27T04:29:56+08:00",
  "id": "SO",
  "underlying": {
   "code": "SO705",
-  "price": 9560.0,
+  "price": 9550.0,
   "symbol": "CZCE.SO705"
  },
  "metrics": {
@@ -46,6 +46,12 @@
   },
   {
    "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2026-12-26",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0
