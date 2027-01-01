@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-27T04:30:58+08:00",
+ "generated_at": "2027-01-02T07:06:41+08:00",
  "id": "j",
  "underlying": {
   "code": "j2705",
-  "price": 2001.0,
+  "price": 1972.0,
   "symbol": "DCE.j2705"
  },
  "metrics": {
@@ -52,6 +52,12 @@
   },
   {
    "date": "2026-12-26",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

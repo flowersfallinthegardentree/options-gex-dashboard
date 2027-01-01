@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-27T04:33:01+08:00",
+ "generated_at": "2027-01-02T07:09:00+08:00",
  "id": "v",
  "underlying": {
   "code": "v2705",
-  "price": 5231.0,
+  "price": 5438.0,
   "symbol": "DCE.v2705"
  },
  "metrics": {
@@ -28,6 +28,12 @@
   },
   {
    "date": "2026-12-26",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

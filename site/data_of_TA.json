@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-27T04:28:14+08:00",
+ "generated_at": "2027-01-02T07:03:46+08:00",
  "id": "TA",
  "underlying": {
   "code": "TA703",
-  "price": 5916.0,
+  "price": 6248.0,
   "symbol": "CZCE.TA703"
  },
  "metrics": {
@@ -22,6 +22,12 @@
  "history": [
   {
    "date": "2026-12-26",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

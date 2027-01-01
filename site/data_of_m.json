@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-20T03:55:43+08:00",
+ "generated_at": "2027-01-02T06:53:59+08:00",
  "id": "m",
  "underlying": {
   "code": "m2705",
-  "price": 2899.0,
+  "price": 2884.0,
   "symbol": "DCE.m2705"
  },
  "metrics": {
@@ -22,6 +22,12 @@
  "history": [
   {
    "date": "2026-12-19",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

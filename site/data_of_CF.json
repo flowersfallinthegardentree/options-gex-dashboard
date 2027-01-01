@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-10T14:14:57+08:00",
+ "generated_at": "2027-01-02T06:41:33+08:00",
  "id": "CF",
  "underlying": {
   "code": "CF705",
-  "price": 15140.0,
+  "price": 14425.0,
   "symbol": "CZCE.CF705"
  },
  "metrics": {
@@ -28,6 +28,12 @@
   },
   {
    "date": "2026-12-09",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-27T04:08:10+08:00",
+ "generated_at": "2027-01-02T06:44:16+08:00",
  "id": "ps",
  "underlying": {
   "code": "ps2704",
-  "price": 35080.0,
+  "price": 35115.0,
   "symbol": "GFEX.ps2704"
  },
  "metrics": {
@@ -34,6 +34,12 @@
   },
   {
    "date": "2026-12-26",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0

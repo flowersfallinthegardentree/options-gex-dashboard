@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-27T04:31:24+08:00",
+ "generated_at": "2027-01-02T07:07:09+08:00",
  "id": "fu",
  "underlying": {
   "code": "fu2703",
-  "price": 3700.0,
+  "price": 3783.0,
   "symbol": "SHFE.fu2703"
  },
  "metrics": {
@@ -28,6 +28,12 @@
   },
   {
    "date": "2026-12-26",
+   "net_convexity": 0.0,
+   "net_gex": 0.0,
+   "big_trades": 0
+  },
+  {
+   "date": "2027-01-01",
    "net_convexity": 0.0,
    "net_gex": 0.0,
    "big_trades": 0
